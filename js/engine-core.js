@@ -7,6 +7,9 @@
   var VALID_SURFACES = ['matte', 'shimmer', 'starry', 'grid'];
   var VALID_WEATHERS = ['sunny', 'rain', 'snow'];
   var VALID_TIMES = ['day', 'dusk', 'night'];
+  var VALID_GUIDE_MODES = ['guide', 'anchor', 'blind'];
+  var SNAP_RADIUS = 56;
+  var NEAR_RADIUS = 180;
 
   function safeAudio(method) {
     var aud = SP.Audio;
@@ -82,6 +85,18 @@
     for (var pi = 0; pi < allPacksList.length; pi++) {
       var pk = allPacksList[pi];
       var sts = pk.stickers || [];
+      // Assign sequential step numbers (01..N) matching PET sheet reading order (row by row, left to right)!
+      var orderedForSteps = sts.slice().sort(function (a, b) {
+        var sa = a.sheet || 0, sb = b.sheet || 0;
+        if (sa !== sb) return sa - sb;
+        var rowA = Math.round((a.trayY || 0) / 48);
+        var rowB = Math.round((b.trayY || 0) / 48);
+        if (rowA !== rowB) return rowA - rowB;
+        return (a.trayX || 0) - (b.trayX || 0);
+      });
+      for (var oi = 0; oi < orderedForSteps.length; oi++) {
+        orderedForSteps[oi].stepNum = oi + 1;
+      }
       for (var si = 0; si < sts.length; si++) {
         var st = sts[si];
         var compKey = pk.id + '::' + st.id;
@@ -118,13 +133,15 @@
       cardFlipAnim: 0, // 0..1 during 3D card flip
       timeMode: defaultTime, // 'day' | 'dusk' | 'night'
       weather: 'sunny', // 'sunny' | 'rain' | 'snow'
+      guideMode: mode === 'diy' ? 'blind' : 'guide', // 'guide' | 'anchor' | 'blind'
+      dragPreview: null, // { stickerId, sourcePackId, worldX, worldY, insideStage }
       activeSheet: 0,
       selectedStickerId: null,
       selectedInstanceId: null,
       settings: {
         wastePeel: mode !== 'diy',
         manualSqueegee: mode !== 'diy',
-        gentleSnap: false,
+        gentleSnap: mode !== 'diy',
         sound: true,
         glossFx: true
       },
@@ -278,12 +295,13 @@
           placedList.push(rec);
         }
         var data = {
-          v: 1,
+          v: 2,
           mode: mode,
           surfaceType: state.surfaceType,
           stickerFinish: state.stickerFinish,
           timeMode: state.timeMode,
           weather: state.weather,
+          guideMode: state.guideMode,
           activeSheet: state.activeSheet,
           settings: state.settings,
           wasteCleared: state.wasteCleared,
@@ -301,7 +319,7 @@
         var raw = global.localStorage.getItem(STORAGE_KEY);
         if (!raw) return;
         var data = JSON.parse(raw);
-        if (!data || data.v !== 1) return;
+        if (!data || (data.v !== 1 && data.v !== 2)) return;
         if (VALID_SURFACES.indexOf(data.surfaceType) !== -1) {
           state.surfaceType = data.surfaceType;
           state.targetSurfaceType = data.surfaceType;
@@ -309,12 +327,21 @@
         if (VALID_FINISHES.indexOf(data.stickerFinish) !== -1) state.stickerFinish = data.stickerFinish;
         if (VALID_TIMES.indexOf(data.timeMode) !== -1) state.timeMode = data.timeMode;
         if (VALID_WEATHERS.indexOf(data.weather) !== -1) state.weather = data.weather;
+        if (VALID_GUIDE_MODES.indexOf(data.guideMode) !== -1) {
+          state.guideMode = data.guideMode;
+        } else {
+          state.guideMode = mode === 'diy' ? 'blind' : 'guide';
+        }
         if (typeof data.activeSheet === 'number' && data.activeSheet >= 0 && data.activeSheet < (pack.sheets || []).length) {
           state.activeSheet = data.activeSheet;
         }
         if (data.settings) {
           for (var k in state.settings) {
             if (typeof data.settings[k] === 'boolean') state.settings[k] = data.settings[k];
+          }
+          // Migrate legacy v1 saves in Story mode so returning players immediately enjoy magnetic snap-weld!
+          if (data.v === 1 && mode !== 'diy') {
+            state.settings.gentleSnap = true;
           }
         }
         if (Array.isArray(data.wasteCleared)) {
@@ -685,7 +712,37 @@
       return state.timeMode;
     }
 
-    // Option A: Place sticker ANYWHERE on the board! Never forcefully bounces back!
+    function setGuideMode(m) {
+      if (VALID_GUIDE_MODES.indexOf(m) === -1) return state.guideMode;
+      state.guideMode = m;
+      saveProgress();
+      emit('change');
+      return state.guideMode;
+    }
+
+    function setDragPreview(info) {
+      state.dragPreview = info || null;
+    }
+
+    function getSnapInfo(stickerId, worldX, worldY, sourcePackId) {
+      var def = getStickerDef(stickerId, sourcePackId);
+      if (!def || def.targetX == null || def.targetY == null) return null;
+      var dist = Math.hypot((worldX || 0) - def.targetX, (worldY || 0) - def.targetY);
+      var snapped = mode !== 'diy' && !!state.settings.gentleSnap && dist <= SNAP_RADIUS;
+      var near = mode !== 'diy' && dist <= NEAR_RADIUS;
+      return {
+        def: def,
+        targetX: def.targetX,
+        targetY: def.targetY,
+        dist: dist,
+        snapRadius: SNAP_RADIUS,
+        snapped: snapped,
+        near: near,
+        stepNum: def.stepNum || 0
+      };
+    }
+
+    // Place sticker ANYWHERE on the board; magnetically welds flush onto neighboring walls within SNAP_RADIUS when gentleSnap is ON!
     function placeSticker(stickerId, worldX, worldY, opts) {
       opts = opts || {};
       var srcPackId = opts.sourcePackId || null;
@@ -697,10 +754,12 @@
       var y = Math.max(36, Math.min(pack.worldH - 46, worldY));
 
       var dist = Math.hypot(x - def.targetX, y - def.targetY);
-      if (mode !== 'diy' && state.settings.gentleSnap && dist <= 24) {
+      var didSnap = false;
+      if (mode !== 'diy' && state.settings.gentleSnap && dist <= SNAP_RADIUS) {
         x = def.targetX;
         y = def.targetY;
         dist = 0;
+        didSnap = true;
       }
 
       var wellPlaced = mode === 'diy' ? true : (dist <= (def.tolRadius || 65) * 1.45);
@@ -727,6 +786,8 @@
         finish: VALID_FINISHES.indexOf(opts.finish) !== -1 ? opts.finish : null,
         pressProgress: needsSqueegee ? 0 : 1,
         wellPlaced: wellPlaced,
+        snapped: didSnap,
+        weldFlash: didSnap ? 1.0 : 0,
         scalePop: 1.0,
         glossFlash: 1.0,
         bounce: 0
@@ -975,8 +1036,9 @@
           dx = rx;
           dy = ry;
         }
-        var hw = def.w * 0.46 * sc;
-        var hh = def.h * 0.46 * sc;
+        var ws = Number(def.worldScale) || 1;
+        var hw = def.w * ws * 0.46 * sc;
+        var hh = def.h * ws * 0.46 * sc;
         if (Math.abs(dx) <= hw && Math.abs(dy) <= hh) {
           return p;
         }
@@ -1264,6 +1326,7 @@
         if (p.scalePop > 0) p.scalePop = Math.max(0, p.scalePop - safeDt * 3.4);
         if (p.glossFlash > 0) p.glossFlash = Math.max(0, p.glossFlash - safeDt * 1.8);
         if (p.bounce > 0) p.bounce = Math.max(0, p.bounce - safeDt * 2.8);
+        if (p.weldFlash > 0) p.weldFlash = Math.max(0, p.weldFlash - safeDt * 2.6);
       }
 
       if (state.timelapse.active) {
@@ -1314,6 +1377,268 @@
       }
     }
 
+    function formatStepNum(n) {
+      var v = Math.max(1, Number(n) || 1);
+      return v < 10 ? ('0' + v) : String(v);
+    }
+
+    function drawCornerCrosshairs(ctx, cx, cy, hw, hh, color, lw, arm) {
+      var a = arm || 9;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw || 1.6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      // Top-left corner bracket
+      ctx.moveTo(cx - hw, cy - hh + a); ctx.lineTo(cx - hw, cy - hh); ctx.lineTo(cx - hw + a, cy - hh);
+      // Top-right corner bracket
+      ctx.moveTo(cx + hw - a, cy - hh); ctx.lineTo(cx + hw, cy - hh); ctx.lineTo(cx + hw, cy - hh + a);
+      // Bottom-left corner bracket
+      ctx.moveTo(cx - hw, cy + hh - a); ctx.lineTo(cx - hw, cy + hh); ctx.lineTo(cx - hw + a, cy + hh);
+      // Bottom-right corner bracket
+      ctx.moveTo(cx + hw - a, cy + hh); ctx.lineTo(cx + hw, cy + hh); ctx.lineTo(cx + hw, cy + hh - a);
+      // Tiny center registration crosshair (+)
+      ctx.moveTo(cx - 5, cy); ctx.lineTo(cx + 5, cy);
+      ctx.moveTo(cx, cy - 5); ctx.lineTo(cx, cy + 5);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawStepPill(ctx, cx, cy, stepNum, isDark, accent) {
+      var label = formatStepNum(stepNum);
+      var pw = label.length >= 3 ? 46 : 38;
+      var ph = 26;
+      ctx.save();
+      ctx.translate(cx, cy);
+      // Soft grounding shadow for razor legibility over busy streets/buildings
+      ctx.fillStyle = 'rgba(22, 14, 10, 0.22)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-pw * 0.5 + 1.5, -ph * 0.5 + 2.5, pw, ph, 13);
+      else ctx.rect(-pw * 0.5 + 1.5, -ph * 0.5 + 2.5, pw, ph);
+      ctx.fill();
+
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-pw * 0.5, -ph * 0.5, pw, ph, 13);
+      else ctx.rect(-pw * 0.5, -ph * 0.5, pw, ph);
+
+      if (accent === 'snapped') {
+        ctx.fillStyle = 'rgba(24, 174, 118, 0.98)';
+        ctx.strokeStyle = '#d9ffef';
+        ctx.lineWidth = 2.4;
+      } else if (accent === 'active') {
+        ctx.fillStyle = 'rgba(232, 84, 54, 0.96)';
+        ctx.strokeStyle = '#fff1cf';
+        ctx.lineWidth = 2.4;
+      } else if (isDark) {
+        ctx.fillStyle = 'rgba(26, 28, 56, 0.92)';
+        ctx.strokeStyle = 'rgba(252, 218, 138, 0.90)';
+        ctx.lineWidth = 1.9;
+      } else {
+        ctx.fillStyle = 'rgba(255, 250, 238, 0.94)';
+        ctx.strokeStyle = 'rgba(126, 72, 38, 0.85)';
+        ctx.lineWidth = 1.9;
+      }
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = (accent === 'snapped' || accent === 'active') ? '#ffffff' : (isDark ? '#ffe6a3' : '#522f1a');
+      ctx.font = '800 14.5px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 0.5);
+      ctx.restore();
+    }
+
+    function drawGuideSlot(ctx, st, tex, isDark, isAnchorOnly, alpha) {
+      if (!st || !tex || st.targetX == null || st.targetY == null) return;
+      var ws = Number(st.worldScale) || 1;
+      var hw = (st.w || 64) * ws * 0.44;
+      var hh = (st.h || 64) * ws * 0.44;
+      var crossCol = isDark ? 'rgba(252, 220, 148, 0.64)' : 'rgba(138, 88, 52, 0.52)';
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (!isAnchorOnly && tex.outlineCanvas) {
+        ctx.drawImage(tex.outlineCanvas, st.targetX - tex.logW * 0.5, st.targetY - tex.logH * 0.5, tex.logW, tex.logH);
+        if (isDark) {
+          // Extra warm luminous lift on dark/night cards so silhouette stays crystal clear!
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = alpha * 0.55;
+          ctx.drawImage(tex.outlineCanvas, st.targetX - tex.logW * 0.5, st.targetY - tex.logH * 0.5, tex.logW, tex.logH);
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = alpha;
+        }
+      }
+      drawCornerCrosshairs(ctx, st.targetX, st.targetY, hw, hh, crossCol, isAnchorOnly ? 1.8 : 1.35, isAnchorOnly ? 10 : 7);
+      drawStepPill(ctx, st.targetX, st.targetY, st.stepNum, isDark, 'idle');
+      ctx.restore();
+    }
+
+    // Pass 1 (UNDER placed stickers): Sheet 0 base-building blueprints so placed walls overlap cleanly!
+    function renderGuidesUnder(ctx) {
+      if (mode === 'diy' || state.guideMode === 'blind') return;
+      var isDark = state.surfaceType === 'starry' || state.timeMode === 'night';
+      var isAnchor = state.guideMode === 'anchor';
+      var activeS = state.activeSheet;
+      var dragId = (state.dragPreview && state.dragPreview.insideStage) ? state.dragPreview.stickerId : null;
+      var list = pack.stickers || [];
+
+      for (var i = 0; i < list.length; i++) {
+        var st = list[i];
+        if (st.sheet !== 0) continue;
+        if (state.placedMap[st.id]) continue;
+        if (st.id === dragId) continue; // rendered vibrantly in Pass 2 on top!
+        var tex = getStickerTex(st.id, pack.id);
+        var slotAlpha = activeS === 0 ? 0.94 : 0.28;
+        drawGuideSlot(ctx, st, tex, isDark, isAnchor, slotAlpha);
+      }
+    }
+
+    // Pass 2 (OVER placed stickers & night overlay): Sheet 1..4 attachment outlines + Live Drag Alignment Crosshairs & Snap-Weld Ghost!
+    function renderGuidesOver(ctx) {
+      if (mode === 'diy') return;
+      var isDark = state.surfaceType === 'starry' || state.timeMode === 'night';
+      var isAnchor = state.guideMode === 'anchor';
+      var activeS = state.activeSheet;
+      var dp = state.dragPreview && state.dragPreview.insideStage ? state.dragPreview : null;
+      var dragId = dp ? dp.stickerId : null;
+      var t = state.elapsed;
+
+      // A. Active Sheet 1..4 unplaced attachment guides (signs, balconies, trees, residents/cats ON TOP of buildings!)
+      if (state.guideMode !== 'blind' && activeS > 0) {
+        var list = pack.stickers || [];
+        for (var i = 0; i < list.length; i++) {
+          var st = list[i];
+          if (st.sheet !== activeS) continue;
+          if (state.placedMap[st.id]) continue;
+          if (st.id === dragId) continue;
+          var tex = getStickerTex(st.id, pack.id);
+          drawGuideSlot(ctx, st, tex, isDark, isAnchor, 0.88);
+        }
+      }
+
+      // B. Focused / Dragged / Hint-Found Active Sticker Target Guide + Alignment Extension Lines + Snap-Weld Preview
+      var focusId = dragId || state.refHighlightId || (state.selectedStickerId && !state.placedMap[state.selectedStickerId] ? state.selectedStickerId : null);
+      if (!focusId || state.placedMap[focusId]) return;
+      var fDef = getStickerDef(focusId, pack.id);
+      var fTex = getStickerTex(focusId, pack.id);
+      if (!fDef || !fTex || fDef.targetX == null || fDef.targetY == null) return;
+
+      var isDraggingThis = !!(dp && dp.stickerId === focusId);
+      var snap = isDraggingThis ? getSnapInfo(focusId, dp.worldX, dp.worldY, pack.id) : null;
+      var isSnapped = !!(snap && snap.snapped);
+      var isRefFind = state.refHighlightId === focusId && state.refHighlightTimer > 0;
+
+      // In blind mode, stay clean unless player explicitly clicked "参考卡找位" or entered magnetic snap zone with gentleSnap ON!
+      if (state.guideMode === 'blind' && !isRefFind && !(isDraggingThis && snap && snap.snapped)) {
+        return;
+      }
+
+      var tx = fDef.targetX;
+      var ty = fDef.targetY;
+      var ws = Number(fDef.worldScale) || 1;
+      var hw = (fDef.w || 64) * ws * 0.46;
+      var hh = (fDef.h || 64) * ws * 0.46;
+      var pulse = 0.5 + 0.5 * Math.sin(t * 7.5);
+
+      ctx.save();
+
+      // 1. Architectural Dashed Alignment Extension Lines (horizontal, vertical & subtle 2:1 isometric axes!)
+      if (isDraggingThis || isRefFind) {
+        var lineCol = isSnapped ? 'rgba(54, 214, 152, 0.86)' : 'rgba(240, 108, 72, 0.72)';
+        var isoCol = isSnapped ? 'rgba(54, 214, 152, 0.42)' : 'rgba(245, 182, 92, 0.36)';
+        ctx.save();
+        if (ctx.setLineDash) ctx.setLineDash([8, 6]);
+        ctx.strokeStyle = lineCol;
+        ctx.lineWidth = isSnapped ? 2.2 : 1.7;
+        ctx.beginPath();
+        // Horizontal & vertical alignment rails
+        ctx.moveTo(tx - hw - 135, ty); ctx.lineTo(tx + hw + 135, ty);
+        ctx.moveTo(tx, ty - hh - 135); ctx.lineTo(tx, ty + hh + 135);
+        ctx.stroke();
+
+        // Subtle 2:1 isometric architectural grid extension lines matching street angles!
+        if (ctx.setLineDash) ctx.setLineDash([5, 7]);
+        ctx.strokeStyle = isoCol;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(tx - 150, ty - 72); ctx.lineTo(tx + 150, ty + 72);
+        ctx.moveTo(tx - 150, ty + 72); ctx.lineTo(tx + 150, ty - 72);
+        ctx.stroke();
+
+        // Live magnetic tether from floating cursor to target slot when approaching
+        if (isDraggingThis && snap && !isSnapped && snap.dist <= 280) {
+          if (ctx.setLineDash) ctx.setLineDash([4, 5]);
+          ctx.strokeStyle = 'rgba(255, 206, 110, 0.78)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(dp.worldX, dp.worldY);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 2. Pulsing True-Silhouette Active / Snapped Contour Outline
+      var outlineImg = isSnapped
+        ? (fTex.outlineSnappedCanvas || fTex.outlineActiveCanvas)
+        : (fTex.outlineActiveCanvas || fTex.outlineCanvas);
+      if (outlineImg) {
+        ctx.save();
+        ctx.globalAlpha = isSnapped ? 1.0 : (0.76 + pulse * 0.24);
+        ctx.drawImage(outlineImg, tx - fTex.logW * 0.5, ty - fTex.logH * 0.5, fTex.logW, fTex.logH);
+        ctx.restore();
+      }
+
+      // 3. Magnetic Snap-Weld Ghost Preview (shows sticker seamlessly welded flush onto neighboring walls BEFORE releasing!)
+      if (isSnapped && (fTex.placedCanvas || fTex.canvas)) {
+        ctx.save();
+        ctx.globalAlpha = 0.76;
+        ctx.drawImage(fTex.placedCanvas || fTex.canvas, tx - fTex.logW * 0.5, ty - fTex.logH * 0.5, fTex.logW, fTex.logH);
+        ctx.restore();
+      }
+
+      // 4. Crisp corner registration brackets
+      drawCornerCrosshairs(
+        ctx,
+        tx,
+        ty,
+        hw + (isSnapped ? 2 : 4 + pulse * 3),
+        hh + (isSnapped ? 2 : 4 + pulse * 3),
+        isSnapped ? 'rgba(54, 224, 158, 0.98)' : 'rgba(240, 100, 68, 0.92)',
+        isSnapped ? 2.5 : 2.1,
+        12
+      );
+
+      // 5. Floating Craft Alignment Tag Pill
+      var tagText = isSnapped
+        ? ('✓ 咔哒咬合 · #' + formatStepNum(fDef.stepNum) + ' ' + fDef.name)
+        : ('#' + formatStepNum(fDef.stepNum) + ' ' + fDef.name);
+      ctx.font = '800 13px "PingFang SC", "Microsoft YaHei", sans-serif';
+      var tw = Math.min(260, ctx.measureText(tagText).width + 22);
+      var th = 26;
+      var tagY = Math.max(46, ty - hh - 20);
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(tx - tw * 0.5, tagY - th * 0.5, tw, th, 13);
+      else ctx.rect(tx - tw * 0.5, tagY - th * 0.5, tw, th);
+      ctx.fillStyle = isSnapped ? 'rgba(24, 158, 106, 0.95)' : 'rgba(42, 28, 22, 0.90)';
+      ctx.strokeStyle = isSnapped ? '#c9ffe9' : '#ffbe7d';
+      ctx.lineWidth = 1.8;
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isSnapped ? '#ffffff' : '#fff4de';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tagText, tx, tagY + 0.5);
+
+      if (!isSnapped) {
+        drawStepPill(ctx, tx, ty, fDef.stepNum, isDark, 'active');
+      }
+
+      ctx.restore();
+    }
+
     function renderWorldContents(ctx, isExport, customAllowedSet) {
       var W = pack.worldW;
       var H = pack.worldH;
@@ -1327,6 +1652,11 @@
       // 1b. Living Ecology & Under-Sticker Weather (puddles, roamers on roads, etc.)
       if (worldFX && typeof worldFX.renderUnder === 'function') {
         try { worldFX.renderUnder(ctx, state); } catch (e) {}
+      }
+
+      // 1c. Pass 1 保姆级定位线 (Under placed stickers: Sheet 0 building footprints so placed walls cover seams cleanly!)
+      if (!isExport && !state.timelapse.active) {
+        renderGuidesUnder(ctx);
       }
 
       // 2. Placed Stickers sorted in true 2.5D Z-Order!
@@ -1363,17 +1693,18 @@
         if (rotRad + swayAng) ctx.rotate(rotRad + swayAng);
         ctx.scale((p.flipX ? -1 : 1) * totalScale, totalScale);
 
-        // Subtle physical PET thickness drop shadow
+        // Ultra-thin seamless PET contact shadow (tight when pressed so adjacent walls fuse flush!)
         ctx.save();
-        var shOff = p.pressProgress < 1 ? 5 : 2.2;
-        ctx.translate(shOff * 0.7, shOff);
-        ctx.globalAlpha = p.pressProgress < 1 ? 0.24 : 0.14;
-        if (tex.cutoutMask) {
-          ctx.drawImage(tex.cutoutMask, -tex.logW * 0.5, -tex.logH * 0.5, tex.logW, tex.logH);
+        var shOff = p.pressProgress < 1 ? 4.5 : 1.1;
+        ctx.translate(shOff * 0.65, shOff);
+        ctx.globalAlpha = p.pressProgress < 1 ? 0.22 : 0.085;
+        var shMask = tex.placedMask || tex.cutoutMask;
+        if (shMask) {
+          ctx.drawImage(shMask, -tex.logW * 0.5, -tex.logH * 0.5, tex.logW, tex.logH);
         }
         ctx.restore();
 
-        // Baked PET die-cut sticker with active Finish Shader!
+        // Baked seamless PET sticker with active Finish Shader (isPlaced = true -> zero white moat!)
         if (hasFinishRenderer) {
           SP.StickerBaker.drawStickerWithFinish(
             ctx,
@@ -1386,13 +1717,27 @@
             state.tiltX,
             state.tiltY,
             t,
-            state.settings.glossFx ? p.glossFlash : 0
+            state.settings.glossFx ? p.glossFlash : 0,
+            true
           );
         } else {
-          ctx.drawImage(tex.canvas, -tex.logW * 0.5, -tex.logH * 0.5, tex.logW, tex.logH);
+          ctx.drawImage(tex.placedCanvas || tex.canvas, -tex.logW * 0.5, -tex.logH * 0.5, tex.logW, tex.logH);
           if (state.settings.glossFx && p.glossFlash > 0.02 && SP.StickerBaker && SP.StickerBaker.drawDynamicGloss) {
             SP.StickerBaker.drawDynamicGloss(ctx, tex, 0, 0, tex.logW, tex.logH, 1 - p.glossFlash, p.glossFlash * 0.55);
           }
+        }
+
+        // Expanding mint-gold seam-weld flash ring on magnetic snap placement!
+        if (!isExport && p.weldFlash > 0.02) {
+          ctx.save();
+          var wf = p.weldFlash;
+          var radW = Math.max(tex.logW, tex.logH) * (0.44 + (1 - wf) * 0.22);
+          ctx.strokeStyle = 'rgba(72, 232, 168, ' + (wf * 0.85).toFixed(3) + ')';
+          ctx.lineWidth = 3.2 * wf;
+          ctx.beginPath();
+          ctx.arc(0, 0, radW, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
         }
 
         // DIY selection highlight frame
@@ -1459,6 +1804,11 @@
       // 3b. Over-Sticker Weather, Fireworks, Umbrellas, Petting Hearts
       if (worldFX && typeof worldFX.renderOver === 'function') {
         try { worldFX.renderOver(ctx, state); } catch (e) {}
+      }
+
+      // 3c. Pass 2 保姆级定位线 & 实时磁吸对齐预览 (Rendered crisp & legible even over buildings & night lighting!)
+      if (!isExport && !state.timelapse.active) {
+        renderGuidesOver(ctx);
       }
 
       // 4. Hold-to-Peek Translucent Reference Overlay
@@ -1834,6 +2184,9 @@
       flipSurface: flipSurface,
       setWeather: setWeather,
       setTimeMode: setTimeMode,
+      setGuideMode: setGuideMode,
+      setDragPreview: setDragPreview,
+      getSnapInfo: getSnapInfo,
       getPackCache: getPackCache,
       getStickerDef: getStickerDef,
       getStickerTex: getStickerTex,

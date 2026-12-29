@@ -24,23 +24,23 @@
   // zBase: 10-12 ground pads, 20 buildings, 22 bridge, 40-48 signs/lanterns/gates, 50-58 props, 60 trees, 70+ residents & cats
   // fx: animation emitter in sticker-local coordinates (used by drawStickerLiveOverlay)
   var STICKERS = [
-    // ==================== SHEET 1 · 16 BUILDINGS & BASES ====================
-    { id: 'bldg_onsen', name: '顶楼露天温泉澡堂「汤屋」', sheet: 0, zoneId: 'zone_onsen', w: 240, h: 250, targetX: 600, targetY: 250, zBase: 20, tolRadius: 80, isLarge: true, renderKey: 'bldg_onsen', animType: 'onsen_steam', fx: { x: 118, y: 62 }, nightGlow: { r: 110, oy: 10, col: 'rgba(255, 214, 150, 0.42)' } },
-    { id: 'bldg_cat_teahouse', name: '二楼猫猫茶室', sheet: 0, zoneId: 'zone_onsen', w: 200, h: 240, targetX: 330, targetY: 250, zBase: 20, tolRadius: 74, isLarge: true, renderKey: 'bldg_cat_teahouse', nightGlow: { r: 95, oy: 10 } },
-    { id: 'bldg_lantern_shop', name: '纸灯笼手作工坊', sheet: 0, zoneId: 'zone_onsen', w: 190, h: 210, targetX: 870, targetY: 270, zBase: 20, tolRadius: 72, isLarge: true, renderKey: 'bldg_lantern_shop', animType: 'lantern_sway', fx: { x: 36, y: 112 }, nightGlow: { r: 92, oy: 14, col: 'rgba(255, 170, 110, 0.45)' } },
-    { id: 'bldg_ramen_yatai', name: '深夜拉面屋台「一碗拉面」', sheet: 0, zoneId: 'zone_ramen', w: 200, h: 200, targetX: 240, targetY: 680, zBase: 20, tolRadius: 74, isLarge: true, renderKey: 'bldg_ramen_yatai', animType: 'steam', fx: { x: 128, y: 92 }, toySound: 'sizzle', nightGlow: { r: 100, oy: 10, col: 'rgba(255, 196, 120, 0.46)' } },
-    { id: 'bldg_takoyaki', name: '现烤章鱼烧铺', sheet: 0, zoneId: 'zone_ramen', w: 180, h: 190, targetX: 120, targetY: 790, zBase: 20, tolRadius: 70, isLarge: true, renderKey: 'bldg_takoyaki', animType: 'steam', fx: { x: 112, y: 100 }, toySound: 'sizzle', nightGlow: { r: 88, oy: 12 } },
-    { id: 'bldg_oden_cart', name: '关东煮暖光小车', sheet: 0, zoneId: 'zone_ramen', w: 170, h: 150, targetX: 410, targetY: 760, zBase: 21, tolRadius: 68, isLarge: true, renderKey: 'bldg_oden_cart', animType: 'steam', fx: { x: 92, y: 62 }, nightGlow: { r: 84, oy: 6, col: 'rgba(255, 210, 130, 0.48)' } },
-    { id: 'bldg_izakaya', name: '炭火烧鸟居酒屋「千灯酒场」', sheet: 0, zoneId: 'zone_izakaya', w: 230, h: 250, targetX: 960, targetY: 650, zBase: 20, tolRadius: 80, isLarge: true, renderKey: 'bldg_izakaya', animType: 'sparks', fx: { x: 168, y: 176 }, toySound: 'sizzle', nightGlow: { r: 115, oy: 16, col: 'rgba(255, 170, 100, 0.48)' } },
-    { id: 'bldg_video_hall', name: '怀旧复古录像厅', sheet: 0, zoneId: 'zone_izakaya', w: 190, h: 210, targetX: 1080, targetY: 790, zBase: 20, tolRadius: 72, isLarge: true, renderKey: 'bldg_video_hall', animType: 'neon_glow', fx: { x: 128, y: 92 }, nightGlow: { r: 96, oy: 8, col: 'rgba(160, 190, 255, 0.42)' } },
-    { id: 'gate_torii', name: '鸟居风红灯笼牌坊', sheet: 0, zoneId: 'zone_canal', w: 230, h: 200, targetX: 820, targetY: 560, zBase: 46, tolRadius: 76, isLarge: true, renderKey: 'gate_torii', animType: 'lantern_sway', fx: { x: 115, y: 96 }, nightGlow: { r: 100, oy: -10, col: 'rgba(255, 150, 110, 0.44)' } },
-    { id: 'bridge_stone', name: '拱形红木石桥', sheet: 0, zoneId: 'zone_canal', w: 250, h: 150, targetX: 620, targetY: 690, zBase: 22, tolRadius: 82, isLarge: true, renderKey: 'bridge_stone', animType: 'water_twinkle', fx: { x: 125, y: 122 } },
-    { id: 'canal_dock', name: '河岸石阶小码头', sheet: 0, zoneId: 'zone_canal', w: 200, h: 110, targetX: 340, targetY: 540, zBase: 12, tolRadius: 72, isLarge: true, renderKey: 'canal_dock' },
-    { id: 'bldg_yatai_row', name: '烤鱿鱼与苹果糖夜市排档', sheet: 0, zoneId: 'zone_sweets', w: 220, h: 150, targetX: 760, targetY: 920, zBase: 21, tolRadius: 76, isLarge: true, renderKey: 'bldg_yatai_row', animType: 'steam', fx: { x: 70, y: 70 }, nightGlow: { r: 96, oy: 4 } },
-    { id: 'bldg_dorayaki', name: '铜锣烧甜品屋', sheet: 0, zoneId: 'zone_sweets', w: 200, h: 210, targetX: 450, targetY: 1110, zBase: 20, tolRadius: 74, isLarge: true, renderKey: 'bldg_dorayaki', animType: 'steam', fx: { x: 60, y: 120 }, nightGlow: { r: 96, oy: 12, col: 'rgba(255, 200, 160, 0.44)' } },
-    { id: 'bldg_tongsui', name: '街角糖水铺', sheet: 0, zoneId: 'zone_sweets', w: 190, h: 200, targetX: 210, targetY: 1130, zBase: 20, tolRadius: 72, isLarge: true, renderKey: 'bldg_tongsui', animType: 'steam', fx: { x: 128, y: 120 }, nightGlow: { r: 90, oy: 12 } },
-    { id: 'platform_station', name: '千灯町复古小站月台', sheet: 0, zoneId: 'zone_railway', w: 250, h: 110, targetX: 380, targetY: 1450, zBase: 12, tolRadius: 82, isLarge: true, renderKey: 'platform_station' },
-    { id: 'bldg_rail_booth', name: '铁道口复古值班亭', sheet: 0, zoneId: 'zone_railway', w: 150, h: 180, targetX: 800, targetY: 1300, zBase: 20, tolRadius: 68, isLarge: true, renderKey: 'bldg_rail_booth', nightGlow: { r: 80, oy: 10 } },
+    // ==================== SHEET 1 · 16 BUILDINGS & BASES (wall-to-wall interlocked!) ====================
+    { id: 'bldg_onsen', name: '顶楼露天温泉澡堂「汤屋」', sheet: 0, zoneId: 'zone_onsen', w: 240, h: 250, worldScale: 1.22, targetX: 600, targetY: 250, zBase: 20, tolRadius: 84, isLarge: true, renderKey: 'bldg_onsen', animType: 'onsen_steam', fx: { x: 118, y: 62 }, nightGlow: { r: 110, oy: 10, col: 'rgba(255, 214, 150, 0.42)' } },
+    { id: 'bldg_cat_teahouse', name: '二楼猫猫茶室', sheet: 0, zoneId: 'zone_onsen', w: 200, h: 240, worldScale: 1.22, targetX: 356, targetY: 250, zBase: 20, tolRadius: 78, isLarge: true, renderKey: 'bldg_cat_teahouse', nightGlow: { r: 95, oy: 10 } },
+    { id: 'bldg_lantern_shop', name: '纸灯笼手作工坊', sheet: 0, zoneId: 'zone_onsen', w: 190, h: 210, worldScale: 1.22, targetX: 848, targetY: 266, zBase: 20, tolRadius: 76, isLarge: true, renderKey: 'bldg_lantern_shop', animType: 'lantern_sway', fx: { x: 36, y: 112 }, nightGlow: { r: 92, oy: 14, col: 'rgba(255, 170, 110, 0.45)' } },
+    { id: 'bldg_ramen_yatai', name: '深夜拉面屋台「一碗拉面」', sheet: 0, zoneId: 'zone_ramen', w: 200, h: 200, worldScale: 1.22, targetX: 250, targetY: 678, zBase: 20, tolRadius: 78, isLarge: true, renderKey: 'bldg_ramen_yatai', animType: 'steam', fx: { x: 128, y: 92 }, toySound: 'sizzle', nightGlow: { r: 100, oy: 10, col: 'rgba(255, 196, 120, 0.46)' } },
+    { id: 'bldg_takoyaki', name: '现烤章鱼烧铺', sheet: 0, zoneId: 'zone_ramen', w: 180, h: 190, worldScale: 1.20, targetX: 138, targetY: 790, zBase: 20, tolRadius: 74, isLarge: true, renderKey: 'bldg_takoyaki', animType: 'steam', fx: { x: 112, y: 100 }, toySound: 'sizzle', nightGlow: { r: 88, oy: 12 } },
+    { id: 'bldg_oden_cart', name: '关东煮暖光小车', sheet: 0, zoneId: 'zone_ramen', w: 170, h: 150, worldScale: 1.18, targetX: 404, targetY: 758, zBase: 21, tolRadius: 72, isLarge: true, renderKey: 'bldg_oden_cart', animType: 'steam', fx: { x: 92, y: 62 }, nightGlow: { r: 84, oy: 6, col: 'rgba(255, 210, 130, 0.48)' } },
+    { id: 'bldg_izakaya', name: '炭火烧鸟居酒屋「千灯酒场」', sheet: 0, zoneId: 'zone_izakaya', w: 230, h: 250, worldScale: 1.22, targetX: 952, targetY: 650, zBase: 20, tolRadius: 84, isLarge: true, renderKey: 'bldg_izakaya', animType: 'sparks', fx: { x: 168, y: 176 }, toySound: 'sizzle', nightGlow: { r: 115, oy: 16, col: 'rgba(255, 170, 100, 0.48)' } },
+    { id: 'bldg_video_hall', name: '怀旧复古录像厅', sheet: 0, zoneId: 'zone_izakaya', w: 190, h: 210, worldScale: 1.18, targetX: 1058, targetY: 790, zBase: 20, tolRadius: 76, isLarge: true, renderKey: 'bldg_video_hall', animType: 'neon_glow', fx: { x: 128, y: 92 }, nightGlow: { r: 96, oy: 8, col: 'rgba(160, 190, 255, 0.42)' } },
+    { id: 'gate_torii', name: '鸟居风红灯笼牌坊', sheet: 0, zoneId: 'zone_canal', w: 230, h: 200, worldScale: 1.18, targetX: 820, targetY: 560, zBase: 46, tolRadius: 78, isLarge: true, renderKey: 'gate_torii', animType: 'lantern_sway', fx: { x: 115, y: 96 }, nightGlow: { r: 100, oy: -10, col: 'rgba(255, 150, 110, 0.44)' } },
+    { id: 'bridge_stone', name: '拱形红木石桥', sheet: 0, zoneId: 'zone_canal', w: 250, h: 150, worldScale: 1.20, targetX: 620, targetY: 690, zBase: 22, tolRadius: 84, isLarge: true, renderKey: 'bridge_stone', animType: 'water_twinkle', fx: { x: 125, y: 122 } },
+    { id: 'canal_dock', name: '河岸石阶小码头', sheet: 0, zoneId: 'zone_canal', w: 200, h: 110, worldScale: 1.18, targetX: 340, targetY: 540, zBase: 12, tolRadius: 74, isLarge: true, renderKey: 'canal_dock' },
+    { id: 'bldg_yatai_row', name: '烤鱿鱼与苹果糖夜市排档', sheet: 0, zoneId: 'zone_sweets', w: 220, h: 150, worldScale: 1.20, targetX: 760, targetY: 920, zBase: 21, tolRadius: 78, isLarge: true, renderKey: 'bldg_yatai_row', animType: 'steam', fx: { x: 70, y: 70 }, nightGlow: { r: 96, oy: 4 } },
+    { id: 'bldg_dorayaki', name: '铜锣烧甜品屋', sheet: 0, zoneId: 'zone_sweets', w: 200, h: 210, worldScale: 1.22, targetX: 438, targetY: 1110, zBase: 20, tolRadius: 78, isLarge: true, renderKey: 'bldg_dorayaki', animType: 'steam', fx: { x: 60, y: 120 }, nightGlow: { r: 96, oy: 12, col: 'rgba(255, 200, 160, 0.44)' } },
+    { id: 'bldg_tongsui', name: '街角糖水铺', sheet: 0, zoneId: 'zone_sweets', w: 190, h: 200, worldScale: 1.22, targetX: 226, targetY: 1130, zBase: 20, tolRadius: 76, isLarge: true, renderKey: 'bldg_tongsui', animType: 'steam', fx: { x: 128, y: 120 }, nightGlow: { r: 90, oy: 12 } },
+    { id: 'platform_station', name: '千灯町复古小站月台', sheet: 0, zoneId: 'zone_railway', w: 250, h: 110, worldScale: 1.20, targetX: 380, targetY: 1450, zBase: 12, tolRadius: 84, isLarge: true, renderKey: 'platform_station' },
+    { id: 'bldg_rail_booth', name: '铁道口复古值班亭', sheet: 0, zoneId: 'zone_railway', w: 150, h: 180, worldScale: 1.20, targetX: 800, targetY: 1300, zBase: 20, tolRadius: 72, isLarge: true, renderKey: 'bldg_rail_booth', nightGlow: { r: 80, oy: 10 } },
 
     // ==================== SHEET 2 · 22 LANTERNS, NOREN & SIGNS ====================
     { id: 'sign_ramen', name: '「一碗拉面」木招牌', sheet: 1, zoneId: 'zone_ramen', w: 130, h: 80, targetX: 240, targetY: 590, zBase: 42, tolRadius: 62, renderKey: 'sign_ramen', nightGlow: { r: 66, col: 'rgba(255, 200, 120, 0.42)' } },
@@ -164,7 +164,9 @@
     var DIE = 10;
     for (var s = 0; s < sheets.length; s++) {
       var sheet = sheets[s];
-      var list = stickers.filter(function (st) { return st.sheet === s; });
+      var list = stickers.filter(function (st) { return st.sheet === s; }).sort(function (a, b) {
+        return ((a.zBase || 50) * 10000 + (a.targetY || 0)) - ((b.zBase || 50) * 10000 + (b.targetY || 0));
+      });
       var maxW = s === 0 ? 184 : 136;
       var maxH = s === 0 ? 150 : 112;
       var margin = 24;

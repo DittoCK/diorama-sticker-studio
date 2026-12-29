@@ -111,55 +111,55 @@
   // zBase: 10 = ground pads/pits, 20 = buildings, 30 = roofs/decks/walls, 40 = signs/awnings/balconies,
   //        50 = vehicles/playground/street props, 60 = trees/stalls/small props, 70 = characters & pets
   var STICKERS = [
-    // ==================== SHEET 1 (16 stickers) ====================
-    { id: 'bldg_west_apt', name: '左上花砖公寓楼', sheet: 0, zoneId: 'zone_west', w: 204, h: 252, targetX: 170, targetY: 205, zBase: 20, tolRadius: 74, isLarge: true, renderKey: 'bldg_west_apt', nightGlow: { r: 95, oy: 10 } },
-    { id: 'bldg_fashion', name: '丽人服装店主体', sheet: 0, zoneId: 'zone_west', w: 200, h: 236, targetX: 345, targetY: 298, zBase: 20, tolRadius: 74, isLarge: true, renderKey: 'bldg_fashion', nightGlow: { r: 95, oy: 18 } },
-    { id: 'bldg_cafe', name: '午后下午茶咖啡馆', sheet: 0, zoneId: 'zone_west', w: 214, h: 256, targetX: 215, targetY: 662, zBase: 20, tolRadius: 76, isLarge: true, renderKey: 'bldg_cafe', animType: 'steam', nightGlow: { r: 100, oy: 20 } },
-    { id: 'bldg_south_balcony', name: '左下晾衣阳台楼', sheet: 0, zoneId: 'zone_west', w: 200, h: 220, targetX: 145, targetY: 1272, zBase: 20, tolRadius: 74, isLarge: true, renderKey: 'bldg_south_balcony', nightGlow: { r: 90, oy: 12 } },
+    // ==================== SHEET 1 (18 stickers · wall-to-wall interlocked town blocks!) ====================
+    { id: 'bldg_west_apt', name: '左上花砖公寓楼', sheet: 0, zoneId: 'zone_west', w: 204, h: 252, worldScale: 1.24, targetX: 162, targetY: 196, zBase: 20, tolRadius: 78, isLarge: true, renderKey: 'bldg_west_apt', nightGlow: { r: 95, oy: 10 } },
+    { id: 'bldg_fashion', name: '丽人服装店主体', sheet: 0, zoneId: 'zone_west', w: 200, h: 236, worldScale: 1.26, targetX: 334, targetY: 294, zBase: 20, tolRadius: 78, isLarge: true, renderKey: 'bldg_fashion', nightGlow: { r: 95, oy: 18 } },
+    { id: 'bldg_cafe', name: '午后下午茶咖啡馆', sheet: 0, zoneId: 'zone_west', w: 214, h: 256, worldScale: 1.28, targetX: 218, targetY: 676, zBase: 20, tolRadius: 82, isLarge: true, renderKey: 'bldg_cafe', animType: 'steam', nightGlow: { r: 100, oy: 20 } },
+    { id: 'bldg_south_balcony', name: '左下晾衣阳台楼', sheet: 0, zoneId: 'zone_west', w: 200, h: 220, worldScale: 1.26, targetX: 162, targetY: 1286, zBase: 20, tolRadius: 78, isLarge: true, renderKey: 'bldg_south_balcony', nightGlow: { r: 90, oy: 12 } },
 
-    { id: 'bldg_barber', name: '洗剪吹老街理发店', sheet: 0, zoneId: 'zone_center', w: 164, h: 214, targetX: 505, targetY: 188, zBase: 20, tolRadius: 68, isLarge: true, renderKey: 'bldg_barber', animType: 'roof_blink', nightGlow: { r: 85, oy: 10 } },
-    { id: 'bldg_supermarket', name: '大明连锁超市主楼', sheet: 0, zoneId: 'zone_center', w: 246, h: 268, targetX: 625, targetY: 326, zBase: 20, tolRadius: 82, isLarge: true, renderKey: 'bldg_supermarket', animType: 'roof_blink', nightGlow: { r: 125, oy: 20 } },
-    { id: 'bldg_tavern', name: '红砖转角小酒馆', sheet: 0, zoneId: 'zone_center', w: 174, h: 186, targetX: 470, targetY: 500, zBase: 20, tolRadius: 68, isLarge: true, renderKey: 'bldg_tavern', nightGlow: { r: 95, oy: 12 } },
+    { id: 'bldg_barber', name: '洗剪吹老街理发店', sheet: 0, zoneId: 'zone_center', w: 164, h: 214, worldScale: 1.28, targetX: 500, targetY: 184, zBase: 20, tolRadius: 74, isLarge: true, renderKey: 'bldg_barber', animType: 'roof_blink', nightGlow: { r: 85, oy: 10 } },
+    { id: 'bldg_supermarket', name: '大明连锁超市主楼', sheet: 0, zoneId: 'zone_center', w: 246, h: 268, worldScale: 1.26, targetX: 626, targetY: 326, zBase: 20, tolRadius: 86, isLarge: true, renderKey: 'bldg_supermarket', animType: 'roof_blink', nightGlow: { r: 125, oy: 20 } },
+    { id: 'bldg_tavern', name: '红砖转角小酒馆', sheet: 0, zoneId: 'zone_center', w: 174, h: 186, worldScale: 1.28, targetX: 478, targetY: 486, zBase: 20, tolRadius: 76, isLarge: true, renderKey: 'bldg_tavern', nightGlow: { r: 95, oy: 12 } },
 
-    { id: 'bldg_pizza_wall', name: '顶楼披萨屋顶阁楼', sheet: 0, zoneId: 'zone_rooftop', w: 184, h: 228, targetX: 855, targetY: 186, zBase: 20, tolRadius: 72, isLarge: true, renderKey: 'bldg_pizza_wall', nightGlow: { r: 85, oy: 12 } },
-    { id: 'bldg_rooftop_house', name: '暖橙屋顶露台小楼', sheet: 0, zoneId: 'zone_rooftop', w: 214, h: 232, targetX: 1020, targetY: 294, zBase: 20, tolRadius: 76, isLarge: true, renderKey: 'bldg_rooftop_house', nightGlow: { r: 95, oy: 18 } },
-    { id: 'roof_terrace_deck', name: '露台木地板平台', sheet: 0, zoneId: 'zone_rooftop', w: 206, h: 114, targetX: 925, targetY: 398, zBase: 26, tolRadius: 70, isLarge: true, renderKey: 'roof_terrace_deck' },
+    { id: 'bldg_pizza_wall', name: '顶楼披萨屋顶阁楼', sheet: 0, zoneId: 'zone_rooftop', w: 184, h: 228, worldScale: 1.30, targetX: 822, targetY: 194, zBase: 20, tolRadius: 78, isLarge: true, renderKey: 'bldg_pizza_wall', nightGlow: { r: 85, oy: 12 } },
+    { id: 'bldg_rooftop_house', name: '暖橙屋顶露台小楼', sheet: 0, zoneId: 'zone_rooftop', w: 214, h: 232, worldScale: 1.28, targetX: 992, targetY: 304, zBase: 20, tolRadius: 82, isLarge: true, renderKey: 'bldg_rooftop_house', nightGlow: { r: 95, oy: 18 } },
+    { id: 'roof_terrace_deck', name: '露台木地板平台', sheet: 0, zoneId: 'zone_rooftop', w: 206, h: 114, worldScale: 1.30, targetX: 888, targetY: 386, zBase: 26, tolRadius: 78, isLarge: true, renderKey: 'roof_terrace_deck' },
 
-    { id: 'bldg_milktea', name: '蜜宝饮品奶茶铺', sheet: 0, zoneId: 'zone_food', w: 194, h: 232, targetX: 855, targetY: 676, zBase: 20, tolRadius: 72, isLarge: true, renderKey: 'bldg_milktea', animType: 'steam', nightGlow: { r: 95, oy: 16 } },
-    { id: 'bldg_chicken', name: '真真鸡排档口', sheet: 0, zoneId: 'zone_food', w: 180, h: 216, targetX: 1025, targetY: 762, zBase: 20, tolRadius: 70, isLarge: true, renderKey: 'bldg_chicken', animType: 'fryer', toySound: 'sizzle', nightGlow: { r: 95, oy: 16 } },
-    { id: 'bldg_liji', name: '李记小吃转角店', sheet: 0, zoneId: 'zone_food', w: 174, h: 190, targetX: 1055, targetY: 940, zBase: 20, tolRadius: 70, isLarge: true, renderKey: 'bldg_liji', nightGlow: { r: 88, oy: 14 } },
+    { id: 'bldg_milktea', name: '蜜宝饮品奶茶铺', sheet: 0, zoneId: 'zone_food', w: 194, h: 232, worldScale: 1.30, targetX: 874, targetY: 672, zBase: 20, tolRadius: 80, isLarge: true, renderKey: 'bldg_milktea', animType: 'steam', nightGlow: { r: 95, oy: 16 } },
+    { id: 'bldg_chicken', name: '真真鸡排档口', sheet: 0, zoneId: 'zone_food', w: 180, h: 216, worldScale: 1.30, targetX: 1006, targetY: 750, zBase: 20, tolRadius: 78, isLarge: true, renderKey: 'bldg_chicken', animType: 'fryer', toySound: 'sizzle', nightGlow: { r: 95, oy: 16 } },
+    { id: 'bldg_liji', name: '李记小吃转角店', sheet: 0, zoneId: 'zone_food', w: 174, h: 190, worldScale: 1.28, targetX: 1022, targetY: 912, zBase: 20, tolRadius: 76, isLarge: true, renderKey: 'bldg_liji', nightGlow: { r: 88, oy: 14 } },
 
-    { id: 'road_dig_pit', name: '路中施工挖土坑', sheet: 0, zoneId: 'zone_construction', w: 174, h: 112, targetX: 555, targetY: 818, zBase: 10, tolRadius: 72, isLarge: true, renderKey: 'road_dig_pit' },
-    { id: 'play_fence_wall', name: '游乐场彩绘矮围墙', sheet: 0, zoneId: 'zone_playground', w: 230, h: 132, targetX: 585, targetY: 1082, zBase: 22, tolRadius: 80, isLarge: true, renderKey: 'play_fence_wall' },
-    { id: 'play_sandbox', name: '游乐场彩色沙坑地垫', sheet: 0, zoneId: 'zone_playground', w: 210, h: 120, targetX: 605, targetY: 1348, zBase: 12, tolRadius: 80, isLarge: true, renderKey: 'play_sandbox' },
+    { id: 'road_dig_pit', name: '路中施工挖土坑', sheet: 0, zoneId: 'zone_construction', w: 174, h: 112, worldScale: 1.20, targetX: 556, targetY: 816, zBase: 10, tolRadius: 76, isLarge: true, renderKey: 'road_dig_pit' },
+    { id: 'play_fence_wall', name: '游乐场彩绘矮围墙', sheet: 0, zoneId: 'zone_playground', w: 230, h: 132, worldScale: 1.28, targetX: 584, targetY: 1078, zBase: 22, tolRadius: 86, isLarge: true, renderKey: 'play_fence_wall' },
+    { id: 'play_sandbox', name: '游乐场彩色沙坑地垫', sheet: 0, zoneId: 'zone_playground', w: 210, h: 120, worldScale: 1.30, targetX: 604, targetY: 1348, zBase: 12, tolRadius: 86, isLarge: true, renderKey: 'play_sandbox' },
     // ---- Flagship additions (Sheet 1) ----
-    { id: 'bldg_newsstand', name: '老街绿顶报刊书亭', sheet: 0, zoneId: 'zone_center', w: 150, h: 170, targetX: 318, targetY: 478, zBase: 20, tolRadius: 66, isLarge: true, renderKey: 'bldg_newsstand', nightGlow: { r: 70, oy: 10 } },
-    { id: 'roof_greenhouse', name: '屋顶玻璃温室花架', sheet: 0, zoneId: 'zone_rooftop', w: 170, h: 150, targetX: 1080, targetY: 140, zBase: 30, tolRadius: 68, isLarge: true, renderKey: 'roof_greenhouse', nightGlow: { r: 72, oy: 8, col: 'rgba(200,255,190,0.36)' } },
+    { id: 'bldg_newsstand', name: '老街绿顶报刊书亭', sheet: 0, zoneId: 'zone_center', w: 150, h: 170, worldScale: 1.26, targetX: 332, targetY: 470, zBase: 20, tolRadius: 72, isLarge: true, renderKey: 'bldg_newsstand', nightGlow: { r: 70, oy: 10 } },
+    { id: 'roof_greenhouse', name: '屋顶玻璃温室花架', sheet: 0, zoneId: 'zone_rooftop', w: 170, h: 150, worldScale: 1.24, targetX: 1036, targetY: 146, zBase: 30, tolRadius: 74, isLarge: true, renderKey: 'roof_greenhouse', nightGlow: { r: 72, oy: 8, col: 'rgba(200,255,190,0.36)' } },
 
-    // ==================== SHEET 2 (20 stickers) ====================
-    { id: 'sign_shine', name: '「保持闪耀」猫咪大灯牌', sheet: 1, zoneId: 'zone_west', w: 126, h: 98, targetX: 240, targetY: 120, zBase: 42, tolRadius: 64, renderKey: 'sign_shine', animType: 'neon_glow', nightGlow: { r: 72, col: 'rgba(255,180,206,0.45)' } },
-    { id: 'sign_fashion', name: '丽人服装店粉红门头', sheet: 1, zoneId: 'zone_west', w: 130, h: 86, targetX: 332, targetY: 282, zBase: 42, tolRadius: 62, renderKey: 'sign_fashion' },
-    { id: 'sign_penguin', name: '「好喝」企鹅广告牌', sheet: 1, zoneId: 'zone_west', w: 124, h: 84, targetX: 190, targetY: 428, zBase: 42, tolRadius: 62, renderKey: 'sign_penguin', nightGlow: { r: 64, col: 'rgba(165,222,255,0.42)' } },
-    { id: 'sign_cafe', name: '午后下午茶绿底招牌', sheet: 1, zoneId: 'zone_west', w: 134, h: 86, targetX: 242, targetY: 678, zBase: 42, tolRadius: 62, renderKey: 'sign_cafe' },
-    { id: 'balcony_flowers_1', name: '服装店二楼垂吊花箱', sheet: 1, zoneId: 'zone_west', w: 124, h: 74, targetX: 310, targetY: 235, zBase: 40, tolRadius: 62, renderKey: 'balcony_flowers_1' },
-    { id: 'balcony_flowers_2', name: '咖啡馆藤蔓露台花栏', sheet: 1, zoneId: 'zone_west', w: 124, h: 74, targetX: 210, targetY: 575, zBase: 40, tolRadius: 62, renderKey: 'balcony_flowers_2' },
-    { id: 'roof_laundry_west', name: '二楼阳台彩色晾衣架', sheet: 1, zoneId: 'zone_west', w: 112, h: 76, targetX: 152, targetY: 138, zBase: 40, tolRadius: 62, renderKey: 'roof_laundry_west', liveSway: 0.03 },
-    { id: 'roof_laundry_south', name: '左下阳台晒床单毛巾', sheet: 1, zoneId: 'zone_west', w: 102, h: 74, targetX: 146, targetY: 1188, zBase: 40, tolRadius: 62, renderKey: 'roof_laundry_south', liveSway: 0.035 },
-    { id: 'roof_ac_unit_1', name: '墙面双机空调外机', sheet: 1, zoneId: 'zone_west', w: 96, h: 78, targetX: 136, targetY: 585, zBase: 40, tolRadius: 62, renderKey: 'roof_ac_unit_1' },
+    // ==================== SHEET 2 (26 stickers · signs & awnings welded snugly to host facades!) ====================
+    { id: 'sign_shine', name: '「保持闪耀」猫咪大灯牌', sheet: 1, zoneId: 'zone_west', w: 126, h: 98, worldScale: 1.12, targetX: 236, targetY: 112, zBase: 42, tolRadius: 64, renderKey: 'sign_shine', animType: 'neon_glow', nightGlow: { r: 72, col: 'rgba(255,180,206,0.45)' } },
+    { id: 'sign_fashion', name: '丽人服装店粉红门头', sheet: 1, zoneId: 'zone_west', w: 130, h: 86, worldScale: 1.14, targetX: 326, targetY: 278, zBase: 42, tolRadius: 64, renderKey: 'sign_fashion' },
+    { id: 'sign_penguin', name: '「好喝」企鹅广告牌', sheet: 1, zoneId: 'zone_west', w: 124, h: 84, worldScale: 1.12, targetX: 196, targetY: 426, zBase: 42, tolRadius: 62, renderKey: 'sign_penguin', nightGlow: { r: 64, col: 'rgba(165,222,255,0.42)' } },
+    { id: 'sign_cafe', name: '午后下午茶绿底招牌', sheet: 1, zoneId: 'zone_west', w: 134, h: 86, worldScale: 1.15, targetX: 244, targetY: 692, zBase: 42, tolRadius: 64, renderKey: 'sign_cafe' },
+    { id: 'balcony_flowers_1', name: '服装店二楼垂吊花箱', sheet: 1, zoneId: 'zone_west', w: 124, h: 74, worldScale: 1.12, targetX: 306, targetY: 226, zBase: 40, tolRadius: 62, renderKey: 'balcony_flowers_1' },
+    { id: 'balcony_flowers_2', name: '咖啡馆藤蔓露台花栏', sheet: 1, zoneId: 'zone_west', w: 124, h: 74, worldScale: 1.14, targetX: 214, targetY: 582, zBase: 40, tolRadius: 62, renderKey: 'balcony_flowers_2' },
+    { id: 'roof_laundry_west', name: '二楼阳台彩色晾衣架', sheet: 1, zoneId: 'zone_west', w: 112, h: 76, worldScale: 1.12, targetX: 146, targetY: 124, zBase: 40, tolRadius: 62, renderKey: 'roof_laundry_west', liveSway: 0.03 },
+    { id: 'roof_laundry_south', name: '左下阳台晒床单毛巾', sheet: 1, zoneId: 'zone_west', w: 102, h: 74, worldScale: 1.12, targetX: 158, targetY: 1192, zBase: 40, tolRadius: 62, renderKey: 'roof_laundry_south', liveSway: 0.035 },
+    { id: 'roof_ac_unit_1', name: '墙面双机空调外机', sheet: 1, zoneId: 'zone_west', w: 96, h: 78, worldScale: 1.10, targetX: 138, targetY: 604, zBase: 40, tolRadius: 62, renderKey: 'roof_ac_unit_1' },
 
-    { id: 'sign_supermarket', name: '大明连锁超市橙白门头', sheet: 1, zoneId: 'zone_center', w: 168, h: 108, targetX: 595, targetY: 326, zBase: 42, tolRadius: 68, renderKey: 'sign_supermarket', nightGlow: { r: 85, col: 'rgba(255,212,135,0.42)' } },
-    { id: 'sign_barber', name: '洗剪吹招牌与三色转灯', sheet: 1, zoneId: 'zone_center', w: 118, h: 94, targetX: 486, targetY: 186, zBase: 42, tolRadius: 64, renderKey: 'sign_barber', animType: 'barber_pole' },
-    { id: 'sign_tavern', name: '小酒馆红灯笼与招牌', sheet: 1, zoneId: 'zone_center', w: 110, h: 78, targetX: 472, targetY: 486, zBase: 42, tolRadius: 62, renderKey: 'sign_tavern', nightGlow: { r: 72, col: 'rgba(255,146,110,0.48)' } },
+    { id: 'sign_supermarket', name: '大明连锁超市橙白门头', sheet: 1, zoneId: 'zone_center', w: 168, h: 108, worldScale: 1.16, targetX: 598, targetY: 326, zBase: 42, tolRadius: 70, renderKey: 'sign_supermarket', nightGlow: { r: 85, col: 'rgba(255,212,135,0.42)' } },
+    { id: 'sign_barber', name: '洗剪吹招牌与三色转灯', sheet: 1, zoneId: 'zone_center', w: 118, h: 94, worldScale: 1.14, targetX: 486, targetY: 182, zBase: 42, tolRadius: 64, renderKey: 'sign_barber', animType: 'barber_pole' },
+    { id: 'sign_tavern', name: '小酒馆红灯笼与招牌', sheet: 1, zoneId: 'zone_center', w: 110, h: 78, worldScale: 1.14, targetX: 478, targetY: 474, zBase: 42, tolRadius: 62, renderKey: 'sign_tavern', nightGlow: { r: 72, col: 'rgba(255,146,110,0.48)' } },
 
-    { id: 'sign_pizza_billboard', name: '顶楼巨幅手绘披萨招牌', sheet: 1, zoneId: 'zone_rooftop', w: 136, h: 92, targetX: 882, targetY: 116, zBase: 42, tolRadius: 66, renderKey: 'sign_pizza_billboard', nightGlow: { r: 76, col: 'rgba(255,220,140,0.4)' } },
-    { id: 'roof_quilt', name: '露台暴晒红蓝条纹被子', sheet: 1, zoneId: 'zone_rooftop', w: 136, h: 86, targetX: 926, targetY: 368, zBase: 40, tolRadius: 66, renderKey: 'roof_quilt', liveSway: 0.025 },
-    { id: 'roof_ac_unit_2', name: '屋顶铁皮烟囱与管道', sheet: 1, zoneId: 'zone_rooftop', w: 88, h: 86, targetX: 796, targetY: 146, zBase: 40, tolRadius: 60, renderKey: 'roof_ac_unit_2' },
+    { id: 'sign_pizza_billboard', name: '顶楼巨幅手绘披萨招牌', sheet: 1, zoneId: 'zone_rooftop', w: 136, h: 92, worldScale: 1.16, targetX: 846, targetY: 112, zBase: 42, tolRadius: 66, renderKey: 'sign_pizza_billboard', nightGlow: { r: 76, col: 'rgba(255,220,140,0.4)' } },
+    { id: 'roof_quilt', name: '露台暴晒红蓝条纹被子', sheet: 1, zoneId: 'zone_rooftop', w: 136, h: 86, worldScale: 1.16, targetX: 896, targetY: 360, zBase: 40, tolRadius: 66, renderKey: 'roof_quilt', liveSway: 0.025 },
+    { id: 'roof_ac_unit_2', name: '屋顶铁皮烟囱与管道', sheet: 1, zoneId: 'zone_rooftop', w: 88, h: 86, worldScale: 1.12, targetX: 766, targetY: 146, zBase: 40, tolRadius: 60, renderKey: 'roof_ac_unit_2' },
 
-    { id: 'sign_milktea', name: '蜜宝饮品红底招牌', sheet: 1, zoneId: 'zone_food', w: 140, h: 100, targetX: 836, targetY: 664, zBase: 42, tolRadius: 64, renderKey: 'sign_milktea', nightGlow: { r: 76, col: 'rgba(255,155,155,0.45)' } },
-    { id: 'sign_chicken', name: '真真鸡排金黄招牌', sheet: 1, zoneId: 'zone_food', w: 124, h: 84, targetX: 1004, targetY: 750, zBase: 42, tolRadius: 64, renderKey: 'sign_chicken', nightGlow: { r: 74, col: 'rgba(255,214,120,0.45)' } },
-    { id: 'sign_liji', name: '李记条纹雨棚与招牌', sheet: 1, zoneId: 'zone_food', w: 120, h: 80, targetX: 1028, targetY: 926, zBase: 42, tolRadius: 62, renderKey: 'sign_liji' },
-    { id: 'sign_cat_paw', name: '美食巷巨型猫爪霓虹牌', sheet: 1, zoneId: 'zone_food', w: 94, h: 84, targetX: 932, targetY: 572, zBase: 44, tolRadius: 62, renderKey: 'sign_cat_paw', animType: 'neon_glow', nightGlow: { r: 80, col: 'rgba(255,172,202,0.52)' } },
-    { id: 'sign_banner_street', name: '路口红色文明施工横幅', sheet: 1, zoneId: 'zone_construction', w: 136, h: 68, targetX: 578, targetY: 945, zBase: 48, tolRadius: 68, renderKey: 'sign_banner_street' },
+    { id: 'sign_milktea', name: '蜜宝饮品红底招牌', sheet: 1, zoneId: 'zone_food', w: 140, h: 100, worldScale: 1.18, targetX: 856, targetY: 656, zBase: 42, tolRadius: 66, renderKey: 'sign_milktea', nightGlow: { r: 76, col: 'rgba(255,155,155,0.45)' } },
+    { id: 'sign_chicken', name: '真真鸡排金黄招牌', sheet: 1, zoneId: 'zone_food', w: 124, h: 84, worldScale: 1.18, targetX: 988, targetY: 736, zBase: 42, tolRadius: 64, renderKey: 'sign_chicken', nightGlow: { r: 74, col: 'rgba(255,214,120,0.45)' } },
+    { id: 'sign_liji', name: '李记条纹雨棚与招牌', sheet: 1, zoneId: 'zone_food', w: 120, h: 80, worldScale: 1.16, targetX: 1000, targetY: 898, zBase: 42, tolRadius: 62, renderKey: 'sign_liji' },
+    { id: 'sign_cat_paw', name: '美食巷巨型猫爪霓虹牌', sheet: 1, zoneId: 'zone_food', w: 94, h: 84, worldScale: 1.14, targetX: 932, targetY: 562, zBase: 44, tolRadius: 62, renderKey: 'sign_cat_paw', animType: 'neon_glow', nightGlow: { r: 80, col: 'rgba(255,172,202,0.52)' } },
+    { id: 'sign_banner_street', name: '路口红色文明施工横幅', sheet: 1, zoneId: 'zone_construction', w: 136, h: 68, worldScale: 1.12, targetX: 578, targetY: 942, zBase: 48, tolRadius: 68, renderKey: 'sign_banner_street' },
     // ---- Flagship additions (Sheet 2) ----
     { id: 'deco_string_lights', name: '跨街彩色小灯泡串灯', sheet: 1, zoneId: 'zone_food', w: 210, h: 70, targetX: 902, targetY: 612, zBase: 48, tolRadius: 70, renderKey: 'deco_string_lights', animType: 'fairy_lights', nightGlow: { r: 92, col: 'rgba(255,226,150,0.36)' } },
     { id: 'sign_notice_board', name: '社区邻里公告栏', sheet: 1, zoneId: 'zone_center', w: 110, h: 96, targetX: 662, targetY: 576, zBase: 46, tolRadius: 62, renderKey: 'sign_notice_board' },
@@ -168,13 +168,13 @@
     { id: 'roof_antenna_tv', name: '屋顶天线与风向鸡', sheet: 1, zoneId: 'zone_rooftop', w: 80, h: 110, targetX: 790, targetY: 252, zBase: 40, tolRadius: 60, renderKey: 'roof_antenna_tv', animType: 'roof_blink' },
     { id: 'sign_arcade_neon', name: '「电玩城」霓虹灯牌', sheet: 1, zoneId: 'zone_center', w: 120, h: 80, targetX: 700, targetY: 230, zBase: 44, tolRadius: 62, renderKey: 'sign_arcade_neon', animType: 'neon_glow', nightGlow: { r: 76, col: 'rgba(180,160,255,0.45)' } },
 
-    // ==================== SHEET 3 (20 stickers) ====================
-    { id: 'const_excavator', name: '黄色大挖掘机', sheet: 2, zoneId: 'zone_construction', w: 186, h: 152, targetX: 582, targetY: 760, zBase: 54, tolRadius: 76, isLarge: true, renderKey: 'const_excavator', animType: 'excavator', toySound: 'excavator' },
+    // ==================== SHEET 3 (24 stickers) ====================
+    { id: 'const_excavator', name: '黄色大挖掘机', sheet: 2, zoneId: 'zone_construction', w: 186, h: 152, worldScale: 1.16, targetX: 582, targetY: 760, zBase: 54, tolRadius: 78, isLarge: true, renderKey: 'const_excavator', animType: 'excavator', toySound: 'excavator' },
     { id: 'const_barrier_left', name: '红白施工围挡（左）', sheet: 2, zoneId: 'zone_construction', w: 106, h: 72, targetX: 446, targetY: 808, zBase: 55, tolRadius: 64, renderKey: 'const_barrier_left' },
     { id: 'const_barrier_right', name: '施工围挡与警示灯（右）', sheet: 2, zoneId: 'zone_construction', w: 108, h: 78, targetX: 678, targetY: 838, zBase: 55, tolRadius: 64, renderKey: 'const_barrier_right', animType: 'beacon' },
     { id: 'const_sign_30', name: '「限速30」与施工三角牌', sheet: 2, zoneId: 'zone_construction', w: 66, h: 98, targetX: 526, targetY: 874, zBase: 56, tolRadius: 60, renderKey: 'const_sign_30' },
-    { id: 'const_truck_green', name: '绿色满载蔬菜小货车', sheet: 2, zoneId: 'zone_construction', w: 132, h: 104, targetX: 196, targetY: 916, zBase: 52, tolRadius: 68, isLarge: true, renderKey: 'const_truck_green' },
-    { id: 'const_trash_station', name: '四色「垃圾分类投放站」', sheet: 2, zoneId: 'zone_construction', w: 142, h: 118, targetX: 224, targetY: 1072, zBase: 52, tolRadius: 68, isLarge: true, renderKey: 'const_trash_station' },
+    { id: 'const_truck_green', name: '绿色满载蔬菜小货车', sheet: 2, zoneId: 'zone_construction', w: 132, h: 104, worldScale: 1.14, targetX: 196, targetY: 916, zBase: 52, tolRadius: 70, isLarge: true, renderKey: 'const_truck_green' },
+    { id: 'const_trash_station', name: '四色「垃圾分类投放站」', sheet: 2, zoneId: 'zone_construction', w: 142, h: 118, worldScale: 1.14, targetX: 224, targetY: 1072, zBase: 52, tolRadius: 70, isLarge: true, renderKey: 'const_trash_station' },
     { id: 'const_scooter_mint', name: '薄荷绿社区小电驴', sheet: 2, zoneId: 'zone_construction', w: 82, h: 76, targetX: 374, targetY: 856, zBase: 53, tolRadius: 60, renderKey: 'const_scooter_mint' },
 
     { id: 'const_scooter_yellow', name: '外卖小黄车与保温箱', sheet: 2, zoneId: 'zone_food', w: 84, h: 76, targetX: 832, targetY: 836, zBase: 53, tolRadius: 62, renderKey: 'const_scooter_yellow' },
@@ -184,10 +184,10 @@
     { id: 'shop_cafe_tables', name: '下午茶遮阳伞户外圆桌', sheet: 2, zoneId: 'zone_west', w: 94, h: 98, targetX: 342, targetY: 732, zBase: 52, tolRadius: 62, renderKey: 'shop_cafe_tables' },
     { id: 'shop_supermarket_rack', name: '超市门口新鲜蔬果货架', sheet: 2, zoneId: 'zone_center', w: 104, h: 86, targetX: 650, targetY: 484, zBase: 52, tolRadius: 62, renderKey: 'shop_supermarket_rack' },
 
-    { id: 'play_mushroom_slide', name: '红白波点蘑菇亭滑梯', sheet: 2, zoneId: 'zone_playground', w: 168, h: 148, targetX: 505, targetY: 1412, zBase: 54, tolRadius: 76, isLarge: true, renderKey: 'play_mushroom_slide', animType: 'slide_sparkle', toySound: 'slide' },
-    { id: 'play_cat_climb', name: '巨型小猫造型攀岩洞洞板', sheet: 2, zoneId: 'zone_playground', w: 134, h: 152, targetX: 534, targetY: 1218, zBase: 54, tolRadius: 72, isLarge: true, renderKey: 'play_cat_climb' },
-    { id: 'play_twist_slide', name: '彩色S形扭扭滑道', sheet: 2, zoneId: 'zone_playground', w: 136, h: 108, targetX: 368, targetY: 1326, zBase: 52, tolRadius: 68, renderKey: 'play_twist_slide', toySound: 'slide' },
-    { id: 'play_tunnel_crawl', name: '彩虹毛毛虫钻洞隧道', sheet: 2, zoneId: 'zone_playground', w: 134, h: 90, targetX: 702, targetY: 1396, zBase: 52, tolRadius: 68, renderKey: 'play_tunnel_crawl' },
+    { id: 'play_mushroom_slide', name: '红白波点蘑菇亭滑梯', sheet: 2, zoneId: 'zone_playground', w: 168, h: 148, worldScale: 1.24, targetX: 505, targetY: 1412, zBase: 54, tolRadius: 80, isLarge: true, renderKey: 'play_mushroom_slide', animType: 'slide_sparkle', toySound: 'slide' },
+    { id: 'play_cat_climb', name: '巨型小猫造型攀岩洞洞板', sheet: 2, zoneId: 'zone_playground', w: 134, h: 152, worldScale: 1.24, targetX: 534, targetY: 1218, zBase: 54, tolRadius: 76, isLarge: true, renderKey: 'play_cat_climb' },
+    { id: 'play_twist_slide', name: '彩色S形扭扭滑道', sheet: 2, zoneId: 'zone_playground', w: 136, h: 108, worldScale: 1.20, targetX: 368, targetY: 1326, zBase: 52, tolRadius: 70, renderKey: 'play_twist_slide', toySound: 'slide' },
+    { id: 'play_tunnel_crawl', name: '彩虹毛毛虫钻洞隧道', sheet: 2, zoneId: 'zone_playground', w: 134, h: 90, worldScale: 1.20, targetX: 702, targetY: 1396, zBase: 52, tolRadius: 70, renderKey: 'play_tunnel_crawl' },
     { id: 'play_seesaw', name: '公园木质跷跷板', sheet: 2, zoneId: 'zone_playground', w: 112, h: 74, targetX: 742, targetY: 1244, zBase: 52, tolRadius: 64, renderKey: 'play_seesaw', liveSway: 0.05 },
     { id: 'play_balloon_cart', name: '彩色动物气球小推车', sheet: 2, zoneId: 'zone_playground', w: 96, h: 122, targetX: 680, targetY: 1152, zBase: 55, tolRadius: 64, renderKey: 'play_balloon_cart', animType: 'balloon_bob', liveSway: 0.025 },
     { id: 'play_bench_1', name: '薄荷遮阳伞社区长椅', sheet: 2, zoneId: 'zone_playground', w: 102, h: 104, targetX: 356, targetY: 1185, zBase: 52, tolRadius: 62, renderKey: 'play_bench_1' },
@@ -195,11 +195,11 @@
     // ---- Flagship additions (Sheet 3) ----
     { id: 'prop_claw_machine', name: '超市门口粉色娃娃机', sheet: 2, zoneId: 'zone_center', w: 84, h: 116, targetX: 722, targetY: 540, zBase: 56, tolRadius: 60, renderKey: 'prop_claw_machine', animType: 'claw_machine', nightGlow: { r: 58, col: 'rgba(255,170,220,0.42)' } },
     { id: 'const_road_roller', name: '橙色小型压路机', sheet: 2, zoneId: 'zone_construction', w: 140, h: 110, targetX: 738, targetY: 962, zBase: 53, tolRadius: 66, isLarge: true, renderKey: 'const_road_roller', toySound: 'excavator' },
-    { id: 'play_carousel', name: '彩虹顶迷你旋转木马', sheet: 2, zoneId: 'zone_playground', w: 150, h: 140, targetX: 404, targetY: 1478, zBase: 54, tolRadius: 70, isLarge: true, renderKey: 'play_carousel', animType: 'carousel', toySound: 'slide', nightGlow: { r: 80, oy: -10, col: 'rgba(255,226,160,0.4)' } },
+    { id: 'play_carousel', name: '彩虹顶迷你旋转木马', sheet: 2, zoneId: 'zone_playground', w: 150, h: 140, worldScale: 1.22, targetX: 404, targetY: 1472, zBase: 54, tolRadius: 74, isLarge: true, renderKey: 'play_carousel', animType: 'carousel', toySound: 'slide', nightGlow: { r: 80, oy: -10, col: 'rgba(255,226,160,0.4)' } },
     { id: 'prop_stone_lions', name: '老街口一对石狮子路桩', sheet: 2, zoneId: 'zone_center', w: 110, h: 80, targetX: 488, targetY: 628, zBase: 56, tolRadius: 60, renderKey: 'prop_stone_lions' },
 
-    // ==================== SHEET 4 (20 stickers) ====================
-    { id: 'tree_big_plaza', name: '广场右下参天大榕树', sheet: 3, zoneId: 'zone_playground', w: 162, h: 168, targetX: 926, targetY: 1358, zBase: 62, tolRadius: 78, isLarge: true, renderKey: 'tree_big_plaza', animType: 'leaf_fall', liveSway: 0.018 },
+    // ==================== SHEET 4 (26 stickers) ====================
+    { id: 'tree_big_plaza', name: '广场右下参天大榕树', sheet: 3, zoneId: 'zone_playground', w: 162, h: 168, worldScale: 1.26, targetX: 926, targetY: 1358, zBase: 62, tolRadius: 82, isLarge: true, renderKey: 'tree_big_plaza', animType: 'leaf_fall', liveSway: 0.018 },
     { id: 'tree_street_1', name: '咖啡馆门前葱郁行道树', sheet: 3, zoneId: 'zone_west', w: 106, h: 120, targetX: 118, targetY: 794, zBase: 60, tolRadius: 64, renderKey: 'tree_street_1', liveSway: 0.02 },
     { id: 'tree_street_2', name: '超市旁圆冠桂花树', sheet: 3, zoneId: 'zone_center', w: 106, h: 120, targetX: 742, targetY: 444, zBase: 60, tolRadius: 64, renderKey: 'tree_street_2', liveSway: 0.02 },
     { id: 'tree_street_3', name: '美食巷金黄银杏树', sheet: 3, zoneId: 'zone_food', w: 106, h: 120, targetX: 774, targetY: 572, zBase: 60, tolRadius: 64, renderKey: 'tree_street_3', liveSway: 0.02 },
@@ -270,7 +270,12 @@
   function computeSheetLayouts(sheets, stickers) {
     for (var s = 0; s < sheets.length; s++) {
       var sheet = sheets[s];
-      var list = stickers.filter(function (st) { return st.sheet === s; });
+      // Sort sheet items back-to-front so PET sheet numbers (01, 02, 03...) match authentic build order!
+      var list = stickers.filter(function (st) { return st.sheet === s; }).sort(function (a, b) {
+        var za = (a.zBase || 50) * 10000 + (a.targetY || 0);
+        var zb = (b.zBase || 50) * 10000 + (b.targetY || 0);
+        return za - zb;
+      });
       var padX = 22;
       var padTop = 54;
       var gapX = 10;

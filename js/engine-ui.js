@@ -29,6 +29,12 @@
     dusk: { icon: '🌆', label: '黄昏', toast: '🌆 暖橘黄昏温柔降临' },
     night: { icon: '🌙', label: '夜市', toast: '🌙 霓虹夜市点亮整条街角！' }
   };
+  var GUIDE_ORDER = ['guide', 'anchor', 'blind'];
+  var GUIDE_META = {
+    guide: { icon: '🎯', label: '保姆定位', toast: '🎯 已开启【保姆级定位线】：底卡显示带编号真实轮廓与磁吸对齐线' },
+    anchor: { icon: '➕', label: '十字锚点', toast: '➕ 已切换【十字锚点】模式：清爽编号 + 四角十字对位刻度' },
+    blind: { icon: '🎨', label: '无框盲贴', toast: '🎨 已切换【无框盲贴】模式：纯白底卡零线条，自由挑战参考卡！' }
+  };
 
   function createUIController(core, uiOpts) {
     uiOpts = uiOpts || {};
@@ -160,6 +166,9 @@
       btnStickerFinish: document.getElementById('btn-sticker-finish'),
       finishIcon: document.getElementById('finish-icon'),
       finishLabel: document.getElementById('finish-label'),
+      btnGuideMode: document.getElementById('btn-guide-mode'),
+      guideIcon: document.getElementById('guide-icon'),
+      guideLabel: document.getElementById('guide-label'),
       btnWeatherCycle: document.getElementById('btn-weather-cycle'),
       weatherIcon: document.getElementById('weather-icon'),
       weatherLabel: document.getElementById('weather-label'),
@@ -494,6 +503,15 @@
 
     // Lightweight HUD toggle labels (also polled every frame so 3D flip mid-switch & core-side changes stay in sync)
     function syncHudToggles() {
+      var gMode = state.guideMode || (isDIY ? 'blind' : 'guide');
+      var gm = GUIDE_META[gMode] || GUIDE_META.guide;
+      if (dom.btnGuideMode) {
+        dom.btnGuideMode.classList.toggle('hidden', isDIY);
+        if (dom.guideIcon) dom.guideIcon.textContent = gm.icon;
+        if (dom.guideLabel) dom.guideLabel.textContent = gm.label;
+        dom.btnGuideMode.classList.toggle('active', gMode !== 'blind');
+      }
+
       var fin = FINISH_META[currentFinish()] || FINISH_META.gloss;
       dom.finishIcon.textContent = fin.icon;
       dom.finishLabel.textContent = fin.label;
@@ -521,7 +539,7 @@
     }
 
     function hudSignature() {
-      return [currentFinish(), state.surfaceType, state.weather, state.timeMode, state.selectedInstanceId || '', placedCount()].join('|');
+      return [state.guideMode || '', currentFinish(), state.surfaceType, state.weather, state.timeMode, state.selectedInstanceId || '', placedCount()].join('|');
     }
 
     function getCatList() {
@@ -695,13 +713,14 @@
       var sel = state.selectedStickerId ? getDef(state.selectedStickerId, isDIY ? diy.packId : undefined) : null;
       if (sel) {
         var zObj = (tp.zones || []).filter(function (z) { return z.id === sel.zoneId; })[0];
+        var numTag = (!isDIY && sel.stepNum) ? ('#' + (sel.stepNum < 10 ? '0' + sel.stepNum : sel.stepNum) + ' ') : '';
         dom.inspectorZoneTag.textContent = zObj ? (zObj.icon + ' ' + zObj.name) : ('P0' + ((sel.sheet || 0) + 1));
-        dom.inspectorName.textContent = sel.name + (isCatDef(sel) ? ' 🐾' : '') + (sel.isLarge && !isDIY ? '（大件 · 贴后划过抹平）' : '');
+        dom.inspectorName.textContent = numTag + sel.name + (isCatDef(sel) ? ' 🐾' : '') + (sel.isLarge && !isDIY ? '（大件 · 贴后划过抹平）' : '');
       } else {
         dom.inspectorZoneTag.textContent = 'P' + (curSheet.num || (aIdx + 1));
         dom.inspectorName.textContent = needsWaste
-          ? '先捏住右上角撕掉排废膜，露出刀切贴纸'
-          : (isDIY ? '任意贴纸可无限次撕下复用，点已贴贴纸可缩放旋转镜像' : '按住贴纸往外拉出卷边，对照参考卡自由粘贴');
+          ? '先捏住右上角撕掉排废膜，露出编号刀切贴纸'
+          : (isDIY ? '任意贴纸可无限次撕下复用，点已贴贴纸可缩放旋转镜像' : '按住带编号贴纸往外撕起，拖近同号定位轮廓自动咔哒咬合！');
       }
 
       // Settings checkboxes
@@ -723,9 +742,9 @@
         } else if (placedCnt >= pack.stickers.length && pack.stickers.length > 0) {
           setHint('🎉 全套 ' + pack.stickers.length + ' 枚贴纸已集齐！可切夜景/细雨/飘雪、放烟花，或点 🎬 播放延时回放');
         } else if (needsWaste) {
-          setHint('先在贴纸册第 ' + (aIdx + 1) + ' 张 PET 页右上角撕开排废膜，再参照效果卡开始造景吧');
+          setHint('先在贴纸册第 ' + (aIdx + 1) + ' 张 PET 页右上角撕开排废膜，再按底卡编号定位轮廓开贴！');
         } else {
-          setHint('按住贴纸册中的贴纸往外拉出卷边，拖到场景底卡自由落位；轻抚小猫可触发撸猫彩蛋！');
+          setHint('按住贴纸册编号贴纸撕起，拖近底卡同号轮廓线自动咔哒粘紧！顶部 🎯 可切锚点/盲贴 (G)');
         }
       }
 
@@ -967,8 +986,9 @@
         if (!tex) tex = getTex(def.id, srcPackId);
         if (!tex) continue;
 
-        var dw = tex.logW * def.trayScale;
-        var dh = tex.logH * def.trayScale;
+        var ws = tex.worldScale || 1;
+        var dw = (tex.logW / ws) * def.trayScale;
+        var dh = (tex.logH / ws) * def.trayScale;
         var consumed = isConsumed(def);
         var isDraggingThis = activeDrag && activeDrag.origin === 'tray' && activeDrag.stickerId === def.id &&
           (!isDIY || activeDrag.sourcePackId === srcPackId);
@@ -1009,6 +1029,29 @@
             sheetCtx.restore();
           }
           sheetCtx.drawImage(tex.canvas, def.trayX - dw * 0.5, def.trayY - dh * 0.5, dw, dh);
+          // Printed stationery step-number pill matching the scene card's 保姆级定位线!
+          if (!isDIY && def.stepNum) {
+            var nStr = def.stepNum < 10 ? ('0' + def.stepNum) : String(def.stepNum);
+            var bx = def.trayX - dw * 0.5 + 14;
+            var by = def.trayY + dh * 0.5 - 8;
+            var bw = nStr.length >= 3 ? 28 : 23;
+            var bh = 16;
+            sheetCtx.save();
+            sheetCtx.beginPath();
+            if (sheetCtx.roundRect) sheetCtx.roundRect(bx - bw * 0.5, by - bh * 0.5, bw, bh, 8);
+            else sheetCtx.rect(bx - bw * 0.5, by - bh * 0.5, bw, bh);
+            sheetCtx.fillStyle = state.selectedStickerId === def.id ? 'rgba(232, 92, 62, 0.94)' : 'rgba(38, 28, 22, 0.82)';
+            sheetCtx.strokeStyle = state.selectedStickerId === def.id ? '#fff2cf' : 'rgba(245, 205, 138, 0.72)';
+            sheetCtx.lineWidth = 1.25;
+            sheetCtx.fill();
+            sheetCtx.stroke();
+            sheetCtx.fillStyle = '#fff8ea';
+            sheetCtx.font = '800 10px "PingFang SC", "Microsoft YaHei", sans-serif';
+            sheetCtx.textAlign = 'center';
+            sheetCtx.textBaseline = 'middle';
+            sheetCtx.fillText(nStr, bx, by + 0.5);
+            sheetCtx.restore();
+          }
           if (isCatDef(def) && !isDIY) {
             // tiny paw hint for hide-and-seek cats on PET sheet
             sheetCtx.save();
@@ -1102,6 +1145,18 @@
       var offsetY = activeDrag.pointerType === 'touch' ? -64 : (state.toolMode === 'tweezers' ? -14 : 0);
       var drawX = activeDrag.curClientX;
       var drawY = activeDrag.curClientY + offsetY;
+      var snapLock = 0;
+
+      // Magnetic visual pull toward target slot when inside snap-weld radius!
+      if (!isDIY && activeDrag.snapInfo && activeDrag.snapInfo.snapped && lastViewTransform) {
+        var sRect = dom.sceneCanvas.getBoundingClientRect();
+        var snapScreenX = sRect.left + lastViewTransform.offsetX + activeDrag.snapInfo.targetX * lastViewTransform.scale;
+        var snapScreenY = sRect.top + lastViewTransform.offsetY + activeDrag.snapInfo.targetY * lastViewTransform.scale;
+        drawX = drawX + (snapScreenX - drawX) * 0.88;
+        drawY = drawY + (snapScreenY - drawY) * 0.88;
+        snapLock = 1;
+      }
+
       var tf = activeDrag.transform || {};
       var rotRad = ((tf.rotation || 0) * Math.PI) / 180;
 
@@ -1120,7 +1175,8 @@
         tf.finish || currentFinish(),
         tf.scale || 1,
         rotRad,
-        !!tf.flipX
+        !!tf.flipX,
+        snapLock
       );
     }
 
@@ -1210,6 +1266,22 @@
       listen(dom.toolHand, 'click', function () { setTool('hand'); });
       listen(dom.toolTweezers, 'click', function () { setTool('tweezers'); });
       listen(dom.toolSqueegee, 'click', function () { setTool('squeegee'); });
+
+      // Positioning Guide Mode toggle (保姆定位 / 十字锚点 / 无框盲贴)
+      if (dom.btnGuideMode) {
+        listen(dom.btnGuideMode, 'click', function () {
+          unlockOnce();
+          var next = cycleNext(GUIDE_ORDER, state.guideMode || 'guide');
+          if (core.setGuideMode) core.setGuideMode(next);
+          else {
+            state.guideMode = next;
+            core.saveProgress();
+          }
+          playSfx('playSheetFlip');
+          showToast(GUIDE_META[next].toast, false);
+          syncUI();
+        });
+      }
 
       // 4 Sticker Finishes
       listen(dom.btnStickerFinish, 'click', function () {
@@ -1605,7 +1677,8 @@
           return;
         }
         focusRefCardOnSticker(def);
-        showToast('🔎 已在参考卡上标出「' + def.name + '」的位置（底卡保持干净哦）', false);
+        var fNum = def.stepNum ? ('#' + (def.stepNum < 10 ? '0' + def.stepNum : def.stepNum) + ' ') : '';
+        showToast('🔎 已在参考卡与底卡上同步高亮 ' + fNum + '「' + def.name + '」的定位线！', false);
         syncUI();
       });
 
@@ -1629,6 +1702,8 @@
         } else if (e.key === 'r' || e.key === 'R') {
           refView.open = !refView.open;
           syncUI();
+        } else if (e.key === 'g' || e.key === 'G') {
+          if (!isDIY && dom.btnGuideMode) dom.btnGuideMode.click();
         } else if (e.key === 'f' || e.key === 'F') {
           dom.btnStickerFinish.click();
         } else if (e.key === 'w' || e.key === 'W') {
@@ -1856,6 +1931,31 @@
               playSfx('haptic', 10);
             }
           }
+
+          if (activeDrag.phase === 'floating' && core.setDragPreview) {
+            var moveOffY = activeDrag.pointerType === 'touch' ? -64 : (state.toolMode === 'tweezers' ? -14 : 0);
+            var moveWpt = clientToSceneWorld(activeDrag.curClientX, activeDrag.curClientY + moveOffY);
+            core.setDragPreview({
+              stickerId: activeDrag.stickerId,
+              sourcePackId: activeDrag.sourcePackId,
+              worldX: moveWpt.x,
+              worldY: moveWpt.y,
+              insideStage: moveWpt.insideStage
+            });
+            var snap = (!isDIY && moveWpt.insideStage && core.getSnapInfo)
+              ? core.getSnapInfo(activeDrag.stickerId, moveWpt.x, moveWpt.y, activeDrag.sourcePackId)
+              : null;
+            activeDrag.snapInfo = snap;
+            if (snap && snap.snapped) {
+              if (!activeDrag.wasSnapped) {
+                activeDrag.wasSnapped = true;
+                playSfx('haptic', 8);
+              }
+              setHint('✓ 咔哒咬合！松手即可将 #' + (snap.stepNum < 10 ? '0' + snap.stepNum : snap.stepNum) + '「' + snap.def.name + '」严丝合缝贴紧！');
+            } else {
+              activeDrag.wasSnapped = false;
+            }
+          }
         }
       });
 
@@ -1871,6 +1971,7 @@
         if (activeDrag && activeDrag.pointerId === e.pointerId) {
           var drag = activeDrag;
           activeDrag = null;
+          if (core.setDragPreview) core.setDragPreview(null);
 
           if (drag.phase === 'peeling') {
             // Released before 100% peeled -> trigger elastic snap-back spring!
@@ -1907,11 +2008,42 @@
                 playSfx('haptic', 15);
                 if (def) {
                   if (placed.pressProgress < 1) {
-                    setHint('「' + def.name + '」已落位！手指/鼠标划过一下或点一下即可刮平服帖');
+                    setHint((placed.snapped ? '✓ 已精准咬合「' : '「') + def.name + '」！手指/鼠标划过一下即可刮平服帖');
                   } else if (isDIY) {
                     setHint('已贴好「' + def.name + '」· 上方工具条可缩放、旋转、镜像与叠层');
+                  } else if (placed.snapped) {
+                    setHint('✓ 「' + def.name + '」已严丝合缝贴紧！继续挑下一枚编号贴纸吧');
                   } else {
-                    setHint('已贴好「' + def.name + '」· 继续对照参考卡寻找下一张贴纸吧');
+                    setHint('已贴好「' + def.name + '」· 继续对照编号轮廓线寻找下一张贴纸吧');
+                  }
+                }
+                // Auto-advance to the next unfinished PET sheet when current sheet is 100% completed in Story mode!
+                if (!isDIY) {
+                  var finishedSheet = state.activeSheet;
+                  var leftOnCur = 0;
+                  for (var ci = 0; ci < pack.stickers.length; ci++) {
+                    if (pack.stickers[ci].sheet === finishedSheet && !state.placedMap[pack.stickers[ci].id]) leftOnCur++;
+                  }
+                  if (leftOnCur === 0 && state.placementOrder.length < pack.stickers.length) {
+                    var nextSheet = -1;
+                    for (var ns = 0; ns < pack.sheets.length; ns++) {
+                      var tryIdx = (finishedSheet + 1 + ns) % pack.sheets.length;
+                      var hasUnplaced = pack.stickers.some(function (st) { return st.sheet === tryIdx && !state.placedMap[st.id]; });
+                      if (hasUnplaced) { nextSheet = tryIdx; break; }
+                    }
+                    if (nextSheet !== -1 && nextSheet !== finishedSheet) {
+                      (function (fS, nS) {
+                        later(function () {
+                          if (destroyed || state.activeSheet !== fS) return;
+                          setActiveSheetIdx(nS);
+                          sheetView.scrollY = 0;
+                          sheetView.scrollX = 0;
+                          playSfx('playSheetFlip');
+                          showToast('✨ 第 ' + (fS + 1) + ' 张 PET 贴纸全部贴齐！自动翻到第 ' + (nS + 1) + ' 页「' + (pack.sheets[nS].shortName || '') + '」', true);
+                          syncUI();
+                        }, 680);
+                      })(finishedSheet, nextSheet);
+                    }
                   }
                 }
               }

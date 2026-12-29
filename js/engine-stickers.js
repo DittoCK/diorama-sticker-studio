@@ -142,19 +142,19 @@
     gctx.globalCompositeOperation = 'source-over';
     finishes.gloss = glossC;
 
-    // 2. HOLO (全息镭射幻彩): Prismatic iridescent film facets + diamond micro-sparkles
+    // 2. HOLO (全息镭射幻彩): Prismatic iridescent film facets (tuned so ink stays crisp & saturated!)
     var holoC = resizeCanvas(finishes.holo || makeCanvas(pxW, pxH), pxW, pxH);
     var hctx = holoC.getContext('2d');
     hctx.clearRect(0, 0, pxW, pxH);
     hctx.drawImage(cutoutMask, 0, 0);
     hctx.globalCompositeOperation = 'source-in';
     var hGrad = hctx.createLinearGradient(0, pxH * 0.1, pxW, pxH * 0.9);
-    hGrad.addColorStop(0.0, 'rgba(255, 130, 216, 0.36)');
-    hGrad.addColorStop(0.2, 'rgba(255, 224, 120, 0.34)');
-    hGrad.addColorStop(0.4, 'rgba(122, 250, 206, 0.36)');
-    hGrad.addColorStop(0.6, 'rgba(126, 206, 255, 0.38)');
-    hGrad.addColorStop(0.8, 'rgba(198, 148, 255, 0.36)');
-    hGrad.addColorStop(1.0, 'rgba(255, 148, 192, 0.34)');
+    hGrad.addColorStop(0.0, 'rgba(255, 118, 212, 0.22)');
+    hGrad.addColorStop(0.2, 'rgba(255, 218, 102, 0.20)');
+    hGrad.addColorStop(0.4, 'rgba(110, 244, 198, 0.22)');
+    hGrad.addColorStop(0.6, 'rgba(114, 198, 255, 0.24)');
+    hGrad.addColorStop(0.8, 'rgba(190, 138, 255, 0.22)');
+    hGrad.addColorStop(1.0, 'rgba(255, 138, 186, 0.20)');
     hctx.fillStyle = hGrad;
     hctx.fillRect(0, 0, pxW, pxH);
 
@@ -274,26 +274,65 @@
     finishes.foil = foilC;
   }
 
-  // Bakes a single sticker (vector OR Creator PNG/DataURL) into crisp 1.5x PET textures + 4 finishes
+  // Build true-silhouette architectural positioning outline canvases from raw artwork mask
+  function buildOutlineCanvas(targetCanvas, rawSolid, pxW, pxH, strokeColor, fillColor, ringPx) {
+    var c = resizeCanvas(targetCanvas || makeCanvas(pxW, pxH), pxW, pxH);
+    var ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, pxW, pxH);
+
+    // Outer dilated ring
+    var ring = makeCanvas(pxW, pxH);
+    var rctx = ring.getContext('2d');
+    var steps = 12;
+    var rad = ringPx * BAKE_SCALE;
+    for (var i = 0; i < steps; i++) {
+      var a = (Math.PI * 2 * i) / steps;
+      rctx.drawImage(rawSolid, Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    // Hollow out interior to leave crisp silhouette contour line!
+    rctx.globalCompositeOperation = 'destination-out';
+    rctx.drawImage(rawSolid, 0, 0);
+    rctx.globalCompositeOperation = 'source-in';
+    rctx.fillStyle = strokeColor;
+    rctx.fillRect(0, 0, pxW, pxH);
+    rctx.globalCompositeOperation = 'source-over';
+
+    // Subtle interior blueprint fill
+    if (fillColor) {
+      var fillC = createTintedMask(rawSolid, fillColor);
+      ctx.drawImage(fillC, 0, 0);
+    }
+    ctx.drawImage(ring, 0, 0);
+    return c;
+  }
+
+  // Bakes a single sticker (vector OR Creator PNG/DataURL) into crisp PET textures + seamless placed canvas + true outlines!
   function bakeSticker(pack, def) {
     def = def || {};
+    var ws = Number(def.worldScale) || 1;
     var baseW = Math.max(8, Number(def.w) || (def.imageEl && (def.imageEl.naturalWidth || def.imageEl.width)) || 64);
     var baseH = Math.max(8, Number(def.h) || (def.imageEl && (def.imageEl.naturalHeight || def.imageEl.height)) || 64);
-    var logW = baseW + DIE_PAD * 2;
-    var logH = baseH + DIE_PAD * 2;
+    var logW = (baseW + DIE_PAD * 2) * ws;
+    var logH = (baseH + DIE_PAD * 2) * ws;
     var pxW = Math.ceil(logW * BAKE_SCALE);
     var pxH = Math.ceil(logH * BAKE_SCALE);
 
     var tex = {
       id: def.id,
-      canvas: makeCanvas(pxW, pxH),
+      canvas: makeCanvas(pxW, pxH),         // Transparent narrow-cut PET sticker (for PET sheet & mid-air peeling)
+      placedCanvas: makeCanvas(pxW, pxH),   // Seamless placed sticker (NO opaque white moat — welds wall-to-wall!)
       backCanvas: makeCanvas(pxW, pxH),
       ghostCanvas: makeCanvas(pxW, pxH),
       cutoutMask: makeCanvas(pxW, pxH),
+      placedMask: makeCanvas(pxW, pxH),
+      outlineCanvas: makeCanvas(pxW, pxH),
+      outlineActiveCanvas: makeCanvas(pxW, pxH),
+      outlineSnappedCanvas: makeCanvas(pxW, pxH),
       finishes: {},
       logW: logW,
       logH: logH,
-      pad: DIE_PAD,
+      worldScale: ws,
+      pad: DIE_PAD * ws,
       scale: BAKE_SCALE
     };
 
@@ -302,13 +341,13 @@
       if (rebaking) return;
       rebaking = true;
 
-      // 1. Raw art canvas
+      // 1. Raw crisp artwork canvas (scaled by BAKE_SCALE * ws for razor sharpness!)
       var raw = makeCanvas(pxW, pxH);
       var rctx = raw.getContext('2d');
       rctx.imageSmoothingEnabled = true;
       if ('imageSmoothingQuality' in rctx) rctx.imageSmoothingQuality = 'high';
       rctx.save();
-      rctx.scale(BAKE_SCALE, BAKE_SCALE);
+      rctx.scale(BAKE_SCALE * ws, BAKE_SCALE * ws);
       rctx.translate(DIE_PAD, DIE_PAD);
       drawRawStickerSource(rctx, pack, def, baseW, baseH, function () {
         rebaking = false;
@@ -316,59 +355,60 @@
       });
       rctx.restore();
 
-      // 2. Crisp PET clear-film bevel rim & narrow translucent white die-cut border
-      var rimWhite = createTintedMask(raw, 'rgba(255, 253, 248, 0.97)');
-      var rimClear = createTintedMask(raw, 'rgba(176, 214, 240, 0.46)');
-      var rimSpec = createTintedMask(raw, 'rgba(255, 255, 255, 0.55)');
+      // 2a. Seamless Placed Canvas (TRUE transparent PET — zero opaque white border moat so stickers weld together!)
+      var placed = resizeCanvas(tex.placedCanvas, pxW, pxH);
+      var pctx = placed.getContext('2d');
+      pctx.clearRect(0, 0, pxW, pxH);
+      pctx.drawImage(raw, 0, 0);
+
+      // Subtle glossy UV clear-coat clipped strictly inside raw artwork
+      var placedGloss = makeCanvas(pxW, pxH);
+      var pgctx = placedGloss.getContext('2d');
+      pgctx.drawImage(raw, 0, 0);
+      pgctx.globalCompositeOperation = 'source-in';
+      var pSheen = pgctx.createLinearGradient(0, 0, pxW, pxH);
+      pSheen.addColorStop(0.0, 'rgba(255, 255, 255, 0.16)');
+      pSheen.addColorStop(0.32, 'rgba(255, 255, 255, 0.02)');
+      pSheen.addColorStop(0.48, 'rgba(255, 255, 255, 0.13)');
+      pSheen.addColorStop(0.62, 'rgba(255, 255, 255, 0.0)');
+      pSheen.addColorStop(1.0, 'rgba(220, 240, 255, 0.08)');
+      pgctx.fillStyle = pSheen;
+      pgctx.fillRect(0, 0, pxW, pxH);
+      pctx.drawImage(placedGloss, 0, 0);
+
+      // 2b. PET Sheet / Floating Canvas: ultra-narrow translucent clear-PET die-cut film rim (NOT thick white!)
+      var rimTranslucent = createTintedMask(raw, 'rgba(255, 253, 248, 0.42)');
+      var rimClear = createTintedMask(raw, 'rgba(195, 228, 250, 0.46)');
+      var rimSpec = createTintedMask(raw, 'rgba(255, 255, 255, 0.58)');
 
       var out = resizeCanvas(tex.canvas, pxW, pxH);
       var octx = out.getContext('2d');
       octx.clearRect(0, 0, pxW, pxH);
-      var steps = 16;
-      var outerR = 4.8 * BAKE_SCALE;
-      var innerR = 3.55 * BAKE_SCALE;
+      var steps = 14;
+      var outerR = 2.6 * BAKE_SCALE;
+      var innerR = 1.6 * BAKE_SCALE;
 
-      // Outer clear-PET glossy film bevel
       for (var i = 0; i < steps; i++) {
         var a = (Math.PI * 2 * i) / steps;
         octx.drawImage(rimClear, Math.cos(a) * outerR, Math.sin(a) * outerR);
       }
-      // Subtle top-left clear PET specular bevel catch-light
-      octx.drawImage(rimSpec, -outerR * 0.72, -outerR * 0.72);
-
-      // Crisp narrow translucent white die-cut border
+      octx.drawImage(rimSpec, -outerR * 0.65, -outerR * 0.65);
       for (var j = 0; j < steps; j++) {
         var b = (Math.PI * 2 * j) / steps;
-        octx.drawImage(rimWhite, Math.cos(b) * innerR, Math.sin(b) * innerR);
+        octx.drawImage(rimTranslucent, Math.cos(b) * innerR, Math.sin(b) * innerR);
       }
+      octx.drawImage(placed, 0, 0);
 
-      // Original crisp artwork on top
-      octx.drawImage(raw, 0, 0);
-
-      // Base subtle PET glossy UV sheen clipped inside sticker
-      var baseGloss = makeCanvas(pxW, pxH);
-      var bgctx = baseGloss.getContext('2d');
-      bgctx.drawImage(out, 0, 0);
-      bgctx.globalCompositeOperation = 'source-in';
-      var sheenGrad = bgctx.createLinearGradient(0, 0, pxW, pxH);
-      sheenGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.22)');
-      sheenGrad.addColorStop(0.30, 'rgba(255, 255, 255, 0.03)');
-      sheenGrad.addColorStop(0.47, 'rgba(255, 255, 255, 0.17)');
-      sheenGrad.addColorStop(0.59, 'rgba(255, 255, 255, 0.0)');
-      sheenGrad.addColorStop(1.0, 'rgba(220, 240, 255, 0.11)');
-      bgctx.fillStyle = sheenGrad;
-      bgctx.fillRect(0, 0, pxW, pxH);
-      octx.drawImage(baseGloss, 0, 0);
-
-      // 3. Solid silhouette mask for waste-border cutouts & drop shadows
+      // 3. Solid silhouette masks (placedMask for tight board shadows/finishes, cutoutMask for PET liner/waste)
+      paintTintedMaskInto(tex.placedMask, raw, '#000000');
       paintTintedMaskInto(tex.cutoutMask, out, '#000000');
 
-      // 4. Translucent off-white adhesive underside (with subtle reverse bleed-through!)
-      paintTintedMaskInto(tex.backCanvas, out, 'rgba(249, 246, 239, 0.93)');
+      // 4. Translucent adhesive underside (seen when peeling off PET sheet)
+      paintTintedMaskInto(tex.backCanvas, out, 'rgba(249, 246, 239, 0.88)');
       var bctx = tex.backCanvas.getContext('2d');
       bctx.save();
       bctx.globalCompositeOperation = 'source-atop';
-      bctx.globalAlpha = 0.13;
+      bctx.globalAlpha = 0.16;
       bctx.translate(pxW, 0);
       bctx.scale(-1, 1);
       bctx.drawImage(raw, 0, 0);
@@ -378,16 +418,21 @@
       var gh = resizeCanvas(tex.ghostCanvas, pxW, pxH);
       var ghctx = gh.getContext('2d');
       ghctx.clearRect(0, 0, pxW, pxH);
-      var ghFill = createTintedMask(out, 'rgba(255, 252, 245, 0.11)');
-      var ghRim = createTintedMask(out, 'rgba(255, 248, 232, 0.24)');
+      var ghFill = createTintedMask(out, 'rgba(255, 252, 245, 0.10)');
+      var ghRim = createTintedMask(out, 'rgba(255, 248, 232, 0.26)');
       ghctx.drawImage(ghRim, 0, 0);
       ghctx.globalCompositeOperation = 'destination-out';
       ghctx.drawImage(tex.cutoutMask, 1.5, 1.5, Math.max(1, pxW - 3), Math.max(1, pxH - 3));
       ghctx.globalCompositeOperation = 'source-over';
       ghctx.drawImage(ghFill, 0, 0);
 
-      // 6. Pre-bake all 4 physical finishes
-      buildPrebakedFinishes(tex.finishes, raw, out, tex.cutoutMask, pxW, pxH, def.id || def.name || 'st');
+      // 6. Auto-generated TRUE-SILHOUETTE Positioning Lines (保姆级定位轮廓 — crisp & unmistakable!)
+      buildOutlineCanvas(tex.outlineCanvas, tex.placedMask, pxW, pxH, 'rgba(122, 68, 36, 0.78)', 'rgba(176, 126, 84, 0.11)', 2.15);
+      buildOutlineCanvas(tex.outlineActiveCanvas, tex.placedMask, pxW, pxH, 'rgba(235, 84, 54, 0.96)', 'rgba(255, 214, 122, 0.24)', 2.85);
+      buildOutlineCanvas(tex.outlineSnappedCanvas, tex.placedMask, pxW, pxH, 'rgba(36, 204, 140, 0.99)', 'rgba(104, 238, 184, 0.25)', 3.15);
+
+      // 7. Pre-bake all 4 physical finishes tightly clipped to placedMask so no white halo bleeds!
+      buildPrebakedFinishes(tex.finishes, raw, placed, tex.placedMask, pxW, pxH, def.id || def.name || 'st');
       rebaking = false;
     }
 
@@ -397,8 +442,9 @@
 
   function sortKeyForSticker(def, yPos, zOffset) {
     if (!def) return 0;
+    var ws = Number(def.worldScale) || 1;
     var base = ((def.zBase || 50) + (zOffset || 0)) * 10000;
-    var footY = (yPos != null ? yPos : (def.targetY || 0)) + (def.h || 60) * 0.42;
+    var footY = (yPos != null ? yPos : (def.targetY || 0)) + (def.h || 60) * ws * 0.42;
     return base + footY;
   }
 
@@ -464,8 +510,9 @@
         if (def.sheet !== s) continue;
         var tex = map[def.id] || (map[def.id] = bakeSticker(pack, def));
         var tScale = def.trayScale || 1;
-        var dw = tex.logW * tScale;
-        var dh = tex.logH * tScale;
+        var ws = tex.worldScale || 1;
+        var dw = (tex.logW / ws) * tScale;
+        var dh = (tex.logH / ws) * tScale;
         wctx.drawImage(tex.cutoutMask, (def.trayX || 0) - dw * 0.5, (def.trayY || 0) - dh * 0.5, dw, dh);
       }
       wctx.globalCompositeOperation = 'source-over';
@@ -541,20 +588,20 @@
         var btex = map[st.id] || bakeOne(st);
         if (!btex) continue;
 
-        // Subtle printed PET thickness shadow on Reference Card
+        // Subtle printed PET thickness shadow on Reference Card (seamless placedCanvas — zero white moat!)
         rctx.save();
-        rctx.globalAlpha = 0.12;
+        rctx.globalAlpha = 0.10;
         rctx.drawImage(
-          btex.cutoutMask,
-          st.targetX - btex.logW * 0.5 + 1.5,
-          st.targetY - btex.logH * 0.5 + 2.2,
+          btex.placedMask || btex.cutoutMask,
+          st.targetX - btex.logW * 0.5 + 1.2,
+          st.targetY - btex.logH * 0.5 + 1.8,
           btex.logW,
           btex.logH
         );
         rctx.restore();
 
         rctx.drawImage(
-          btex.canvas,
+          btex.placedCanvas || btex.canvas,
           st.targetX - btex.logW * 0.5,
           st.targetY - btex.logH * 0.5,
           btex.logW,
@@ -629,7 +676,7 @@
   }
 
   // Renders sticker centered at (x, y) with authentic real-time tilt-reactive physical finish
-  function drawStickerWithFinish(ctx, tex, x, y, w, h, finish, tiltX, tiltY, t, glossFlash) {
+  function drawStickerWithFinish(ctx, tex, x, y, w, h, finish, tiltX, tiltY, t, glossFlash, isPlaced) {
     if (!ctx || !tex || !tex.canvas) return;
     var dw = w || tex.logW;
     var dh = h || tex.logH;
@@ -639,6 +686,7 @@
     var time = Number(t) || 0;
     var flash = Math.max(0, Math.min(1.2, Number(glossFlash) || 0));
     var fin = tex.finishes || {};
+    var placedMode = isPlaced !== false;
 
     ctx.save();
     ctx.translate(x, y);
@@ -675,14 +723,16 @@
       return;
     }
 
-    // Base PET die-cut sticker artwork (used by gloss, holo, foil)
-    ctx.drawImage(tex.canvas, -dw * 0.5, -dh * 0.5, dw, dh);
+    // Base PET sticker artwork: seamless placedCanvas when stuck on board, narrow clear-PET canvas when floating/peeling
+    var baseImg = placedMode ? (tex.placedCanvas || tex.canvas) : tex.canvas;
+    var activeMask = placedMode ? (tex.placedMask || tex.cutoutMask) : tex.cutoutMask;
+    ctx.drawImage(baseImg, -dw * 0.5, -dh * 0.5, dw, dh);
 
     if (mode === 'holo') {
-      // Pre-baked iridescent prism facets
+      // Pre-baked iridescent prism facets (softened so ink stays vivid & crisp)
       if (fin.holo) {
         ctx.save();
-        ctx.globalAlpha = 0.28 + flash * 0.16;
+        ctx.globalAlpha = 0.16 + flash * 0.12;
         ctx.globalCompositeOperation = 'lighter';
         ctx.drawImage(fin.holo, -dw * 0.5, -dh * 0.5, dw, dh);
         ctx.restore();
@@ -707,23 +757,23 @@
 
       var rGrad = hctx.createLinearGradient(cxH - dxH, cyH - dyH, cxH + dxH, cyH + dyH);
       rGrad.addColorStop(0.00, 'rgba(255, 110, 198, 0)');
-      rGrad.addColorStop(0.18, 'rgba(255, 118, 212, 0.62)');
-      rGrad.addColorStop(0.34, 'rgba(255, 226, 108, 0.72)');
-      rGrad.addColorStop(0.50, 'rgba(116, 255, 214, 0.78)');
-      rGrad.addColorStop(0.66, 'rgba(122, 196, 255, 0.74)');
-      rGrad.addColorStop(0.82, 'rgba(204, 140, 255, 0.62)');
+      rGrad.addColorStop(0.18, 'rgba(255, 118, 212, 0.52)');
+      rGrad.addColorStop(0.34, 'rgba(255, 226, 108, 0.58)');
+      rGrad.addColorStop(0.50, 'rgba(116, 255, 214, 0.62)');
+      rGrad.addColorStop(0.66, 'rgba(122, 196, 255, 0.60)');
+      rGrad.addColorStop(0.82, 'rgba(204, 140, 255, 0.52)');
       rGrad.addColorStop(1.00, 'rgba(255, 128, 190, 0)');
       hctx.fillStyle = rGrad;
       hctx.fillRect(0, 0, hw, hh);
 
-      if (tex.cutoutMask) {
+      if (activeMask) {
         hctx.globalCompositeOperation = 'destination-in';
-        hctx.drawImage(tex.cutoutMask, 0, 0, hw, hh);
+        hctx.drawImage(activeMask, 0, 0, hw, hh);
         hctx.globalCompositeOperation = 'source-over';
       }
 
       ctx.save();
-      ctx.globalAlpha = Math.min(0.62, 0.34 + Math.hypot(tx, ty) * 0.14 + flash * 0.25);
+      ctx.globalAlpha = Math.min(0.42, 0.22 + Math.hypot(tx, ty) * 0.10 + flash * 0.20);
       ctx.globalCompositeOperation = 'lighter';
       ctx.drawImage(hfx.canvas, -dw * 0.5, -dh * 0.5, dw, dh);
 

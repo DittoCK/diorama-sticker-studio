@@ -149,7 +149,10 @@
         </div>
 
         <!-- 贴纸工艺与 4 面底卡组 -->
-        <div class="tool-pill-group" role="group" aria-label="工艺与底卡材质">
+        <div class="tool-pill-group" role="group" aria-label="定位与底卡材质">
+          <button class="seg-btn active" id="btn-guide-mode" title="切换底卡保姆级定位线：保姆定位 / 十字锚点 / 无框盲贴 (G)">
+            <span id="guide-icon">🎯</span><span class="btn-text" id="guide-label">保姆定位</span>
+          </button>
           <button class="seg-btn" id="btn-sticker-finish" title="切换贴纸表面工艺：特油亮膜 / 全息镭射 / 和纸磨砂 / 烫金描边 (F)">
             <span id="finish-icon">💎</span><span class="btn-text" id="finish-label">特油亮膜</span>
           </button>
@@ -441,10 +444,10 @@
           </label>
           <label class="setting-row">
             <div>
-              <div class="setting-title">极轻微对位磁吸</div>
-              <div class="setting-sub">极靠近参考位置时轻吸对齐（仍允许完全自由摆放）</div>
+              <div class="setting-title">智能定位磁吸咬合（推荐开启）</div>
+              <div class="setting-sub">拖近定位轮廓自动咔哒粘紧、相邻贴纸严丝合缝拼接（远距离仍可自由摆位）</div>
             </div>
-            <input type="checkbox" id="opt-gentle-snap" />
+            <input type="checkbox" id="opt-gentle-snap" checked />
           </label>
           <label class="setting-row">
             <div>

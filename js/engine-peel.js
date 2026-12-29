@@ -183,7 +183,7 @@
   }
 
   // 2. Floating Carry Sticker + DIY Transform + Finish Shader + Curved Rose-Gold Tweezers
-  function drawFloatingSticker(ctx, tex, x, y, drawW, drawH, vx, vy, toolMode, showGloss, t, finish, extraScale, rotation, flipX) {
+  function drawFloatingSticker(ctx, tex, x, y, drawW, drawH, vx, vy, toolMode, showGloss, t, finish, extraScale, rotation, flipX, snapLock) {
     if (!ctx || !tex || !tex.canvas) return;
     var velX = Number(vx) || 0;
     var velY = Number(vy) || 0;
@@ -192,32 +192,35 @@
     var scExtra = (extraScale != null && Number(extraScale) > 0) ? Number(extraScale) : 1;
     var rot = Number(rotation) || 0;
     var sxFlip = (flipX === true || flipX === -1) ? -1 : 1;
+    var snapped = Math.max(0, Math.min(1, Number(snapLock) || 0));
 
-    var velTilt = Math.max(-0.25, Math.min(0.25, velX * 0.011));
+    var velTilt = Math.max(-0.25, Math.min(0.25, velX * 0.011)) * (1 - snapped * 0.85);
     var speed = Math.hypot(velX, velY);
-    var wobbleAmp = Math.min(0.036, speed * 0.0012) + 0.007 * Math.sin(time * 6.5);
+    var wobbleAmp = (Math.min(0.036, speed * 0.0012) + 0.007 * Math.sin(time * 6.5)) * (1 - snapped * 0.85);
     var jellyX = 1 + Math.sin(time * 13.5) * wobbleAmp;
     var jellyY = 1 - Math.sin(time * 13.5) * wobbleAmp * 0.84;
 
-    var scaleLift = 1.055 * scExtra;
+    var scaleLift = (1.055 - snapped * 0.048) * scExtra;
     var dw = drawW * scaleLift;
     var dh = drawH * scaleLift;
 
     ctx.save();
     ctx.translate(x, y);
 
-    // A. Two-layer elevated floating silhouette shadow (in screen-down direction before sticker rotation!)
-    if (tex.cutoutMask) {
-      var shX = 8 - Math.max(-5, Math.min(5, velX * 0.18));
-      var shY = 17 - Math.max(-4, Math.min(4, velY * 0.14));
+    // A. Two-layer elevated floating silhouette shadow (hugs board tightly when magnetically snapped!)
+    var shMask = snapped > 0.5 ? (tex.placedMask || tex.cutoutMask) : tex.cutoutMask;
+    if (shMask) {
+      var shFactor = 1 - snapped * 0.78;
+      var shX = (8 - Math.max(-5, Math.min(5, velX * 0.18))) * shFactor;
+      var shY = (17 - Math.max(-4, Math.min(4, velY * 0.14))) * shFactor;
       ctx.save();
       ctx.translate(shX, shY);
       ctx.rotate(rot + velTilt);
       ctx.scale(sxFlip * jellyX, jellyY);
-      ctx.globalAlpha = 0.14;
-      ctx.drawImage(tex.cutoutMask, -dw * 0.52, -dh * 0.52, dw * 1.04, dh * 1.04);
-      ctx.globalAlpha = 0.22;
-      ctx.drawImage(tex.cutoutMask, -dw * 0.5, -dh * 0.5, dw, dh);
+      ctx.globalAlpha = 0.14 * shFactor;
+      ctx.drawImage(shMask, -dw * 0.52, -dh * 0.52, dw * 1.04, dh * 1.04);
+      ctx.globalAlpha = 0.22 * (0.45 + 0.55 * shFactor);
+      ctx.drawImage(shMask, -dw * 0.5, -dh * 0.5, dw, dh);
       ctx.restore();
     }
 
@@ -230,7 +233,8 @@
     var dynTiltY = Math.max(-1, Math.min(1, velY * 0.042 + Math.cos(time * 1.2 + y * 0.004) * 0.26));
 
     if (showGloss !== false && SP.StickerBaker && typeof SP.StickerBaker.drawStickerWithFinish === 'function') {
-      SP.StickerBaker.drawStickerWithFinish(ctx, tex, 0, 0, dw, dh, mode, dynTiltX, dynTiltY, time, 0.24);
+      // Show seamless welded look when snapped right onto target, translucent clear-PET rim when freely floating!
+      SP.StickerBaker.drawStickerWithFinish(ctx, tex, 0, 0, dw, dh, mode, dynTiltX, dynTiltY, time, 0.24, snapped > 0.6);
     } else {
       drawFaceLayers(ctx, tex, dw, dh, mode);
     }

@@ -24,27 +24,27 @@
   // zBase: 10 = ground decks/reefs, 20 = buildings, 30 = roof decks, 40 = signs/balconies,
   //        50 = boats/vehicles/props, 60 = trees/small props, 70 = residents & cats
   var STICKERS = [
-    // ==================== SHEET 1 (20): LANDMARKS ====================
-    { id: 'bldg_bookstore', name: '玻璃阳光海边书店「海风书屋」', sheet: 0, zoneId: 'zone_bookstore', w: 260, h: 280, targetX: 580, targetY: 300, zBase: 20, tolRadius: 84, isLarge: true, renderKey: 'bldg_bookstore', animType: 'glass_sparkle', nightGlow: { r: 130, oy: 30, col: 'rgba(255, 222, 150, 0.42)' } },
-    { id: 'bldg_lighthouse', name: '红白条纹礁石灯塔', sheet: 0, zoneId: 'zone_lighthouse', w: 150, h: 340, targetX: 1010, targetY: 870, zBase: 22, tolRadius: 80, isLarge: true, renderKey: 'bldg_lighthouse', animType: 'lighthouse_beam', toySound: 'chime', nightGlow: { r: 90, oy: -128, col: 'rgba(255, 230, 140, 0.5)' } },
-    { id: 'bldg_cafe_dome', name: '蓝白圆顶海景咖啡屋「蓝鲸咖啡」', sheet: 0, zoneId: 'zone_cafe', w: 240, h: 260, targetX: 930, targetY: 230, zBase: 20, tolRadius: 82, isLarge: true, renderKey: 'bldg_cafe_dome', animType: 'steam', nightGlow: { r: 115, oy: 30 } },
-    { id: 'bldg_house_blue_1', name: '阶梯白墙蓝门民居（上）', sheet: 0, zoneId: 'zone_village', w: 190, h: 210, targetX: 150, targetY: 160, zBase: 20, tolRadius: 74, isLarge: true, renderKey: 'bldg_house_blue_1', nightGlow: { r: 90, oy: 20 } },
-    { id: 'bldg_house_blue_2', name: '阶梯白墙蓝门民居（中）', sheet: 0, zoneId: 'zone_village', w: 180, h: 200, targetX: 290, targetY: 380, zBase: 20, tolRadius: 72, isLarge: true, renderKey: 'bldg_house_blue_2', nightGlow: { r: 88, oy: 20 } },
-    { id: 'bldg_house_arch', name: '白墙拱门蓝窗民居（下）', sheet: 0, zoneId: 'zone_village', w: 186, h: 196, targetX: 140, targetY: 570, zBase: 20, tolRadius: 72, isLarge: true, renderKey: 'bldg_house_arch', nightGlow: { r: 88, oy: 20 } },
-    { id: 'bldg_greenhouse', name: '海滨花房玻璃屋', sheet: 0, zoneId: 'zone_cafe', w: 200, h: 190, targetX: 1060, targetY: 450, zBase: 20, tolRadius: 74, isLarge: true, renderKey: 'bldg_greenhouse', animType: 'glass_sparkle', nightGlow: { r: 95, oy: 16, col: 'rgba(200, 255, 210, 0.36)' } },
-    { id: 'bldg_shell_shop', name: '贝壳与明信片小铺', sheet: 0, zoneId: 'zone_bookstore', w: 170, h: 180, targetX: 735, targetY: 560, zBase: 20, tolRadius: 70, isLarge: true, renderKey: 'bldg_shell_shop', nightGlow: { r: 85, oy: 18 } },
-    { id: 'bldg_surf_hut', name: '冲浪板租赁木屋', sheet: 0, zoneId: 'zone_harbor', w: 180, h: 180, targetX: 260, targetY: 1170, zBase: 20, tolRadius: 72, isLarge: true, renderKey: 'bldg_surf_hut', nightGlow: { r: 85, oy: 18 } },
-    { id: 'bldg_bus_stop', name: '复古沿海公交站亭', sheet: 0, zoneId: 'zone_boardwalk', w: 160, h: 150, targetX: 440, targetY: 860, zBase: 24, tolRadius: 68, isLarge: true, renderKey: 'bldg_bus_stop', nightGlow: { r: 70, oy: 0 } },
-    { id: 'pier_main', name: '木质栈桥码头', sheet: 0, zoneId: 'zone_harbor', w: 280, h: 170, targetX: 690, targetY: 1120, zBase: 10, tolRadius: 86, isLarge: true, renderKey: 'pier_main' },
-    { id: 'rock_reef', name: '礁石岬角群', sheet: 0, zoneId: 'zone_lighthouse', w: 260, h: 150, targetX: 1040, targetY: 1090, zBase: 10, tolRadius: 84, isLarge: true, renderKey: 'rock_reef', animType: 'wave_splash' },
-    { id: 'deck_viewpoint', name: '岬角木质观景台', sheet: 0, zoneId: 'zone_lighthouse', w: 200, h: 120, targetX: 930, targetY: 1110, zBase: 12, tolRadius: 72, isLarge: true, renderKey: 'deck_viewpoint' },
-    { id: 'kiosk_dessert', name: '海盐甜品亭', sheet: 0, zoneId: 'zone_boardwalk', w: 140, h: 150, targetX: 630, targetY: 770, zBase: 24, tolRadius: 66, isLarge: true, renderKey: 'kiosk_dessert', nightGlow: { r: 72, oy: 10, col: 'rgba(255, 205, 220, 0.4)' } },
-    { id: 'van_icecream', name: '手工冰淇淋车', sheet: 0, zoneId: 'zone_boardwalk', w: 170, h: 130, targetX: 800, targetY: 730, zBase: 52, tolRadius: 68, isLarge: true, renderKey: 'van_icecream', toySound: 'chime', nightGlow: { r: 70, oy: 0, col: 'rgba(255, 236, 170, 0.4)' } },
-    { id: 'plaza_steps', name: '白石台阶广场地台', sheet: 0, zoneId: 'zone_village', w: 230, h: 130, targetX: 300, targetY: 720, zBase: 10, tolRadius: 80, isLarge: true, renderKey: 'plaza_steps' },
-    { id: 'bldg_windmill', name: '海风旋转白风车', sheet: 0, zoneId: 'zone_village', w: 130, h: 200, targetX: 100, targetY: 800, zBase: 22, tolRadius: 66, isLarge: true, renderKey: 'bldg_windmill', animType: 'windmill' },
-    { id: 'bldg_boathouse', name: '蓝顶渔人船屋', sheet: 0, zoneId: 'zone_harbor', w: 170, h: 160, targetX: 450, targetY: 1060, zBase: 20, tolRadius: 70, isLarge: true, renderKey: 'bldg_boathouse', nightGlow: { r: 80, oy: 14 } },
-    { id: 'bldg_bell_tower', name: '白石小钟楼', sheet: 0, zoneId: 'zone_village', w: 120, h: 230, targetX: 330, targetY: 150, zBase: 20, tolRadius: 66, isLarge: true, renderKey: 'bldg_bell_tower', toySound: 'chime', nightGlow: { r: 70, oy: -50 } },
-    { id: 'boardwalk_arch', name: '「海风栈道」木拱门', sheet: 0, zoneId: 'zone_boardwalk', w: 160, h: 150, targetX: 130, targetY: 1060, zBase: 46, tolRadius: 66, isLarge: true, renderKey: 'boardwalk_arch' },
+    // ==================== SHEET 1 (20): LANDMARKS (wall-to-wall coastal terrace interlock!) ====================
+    { id: 'bldg_bookstore', name: '玻璃阳光海边书店「海风书屋」', sheet: 0, zoneId: 'zone_bookstore', w: 260, h: 280, worldScale: 1.22, targetX: 576, targetY: 300, zBase: 20, tolRadius: 88, isLarge: true, renderKey: 'bldg_bookstore', animType: 'glass_sparkle', nightGlow: { r: 130, oy: 30, col: 'rgba(255, 222, 150, 0.42)' } },
+    { id: 'bldg_lighthouse', name: '红白条纹礁石灯塔', sheet: 0, zoneId: 'zone_lighthouse', w: 150, h: 340, worldScale: 1.16, targetX: 1010, targetY: 868, zBase: 22, tolRadius: 82, isLarge: true, renderKey: 'bldg_lighthouse', animType: 'lighthouse_beam', toySound: 'chime', nightGlow: { r: 90, oy: -128, col: 'rgba(255, 230, 140, 0.5)' } },
+    { id: 'bldg_cafe_dome', name: '蓝白圆顶海景咖啡屋「蓝鲸咖啡」', sheet: 0, zoneId: 'zone_cafe', w: 240, h: 260, worldScale: 1.22, targetX: 912, targetY: 232, zBase: 20, tolRadius: 86, isLarge: true, renderKey: 'bldg_cafe_dome', animType: 'steam', nightGlow: { r: 115, oy: 30 } },
+    { id: 'bldg_house_blue_1', name: '阶梯白墙蓝门民居（上）', sheet: 0, zoneId: 'zone_village', w: 190, h: 210, worldScale: 1.22, targetX: 156, targetY: 168, zBase: 20, tolRadius: 78, isLarge: true, renderKey: 'bldg_house_blue_1', nightGlow: { r: 90, oy: 20 } },
+    { id: 'bldg_house_blue_2', name: '阶梯白墙蓝门民居（中）', sheet: 0, zoneId: 'zone_village', w: 180, h: 200, worldScale: 1.22, targetX: 292, targetY: 376, zBase: 20, tolRadius: 76, isLarge: true, renderKey: 'bldg_house_blue_2', nightGlow: { r: 88, oy: 20 } },
+    { id: 'bldg_house_arch', name: '白墙拱门蓝窗民居（下）', sheet: 0, zoneId: 'zone_village', w: 186, h: 196, worldScale: 1.22, targetX: 152, targetY: 564, zBase: 20, tolRadius: 76, isLarge: true, renderKey: 'bldg_house_arch', nightGlow: { r: 88, oy: 20 } },
+    { id: 'bldg_greenhouse', name: '海滨花房玻璃屋', sheet: 0, zoneId: 'zone_cafe', w: 200, h: 190, worldScale: 1.18, targetX: 1046, targetY: 446, zBase: 20, tolRadius: 78, isLarge: true, renderKey: 'bldg_greenhouse', animType: 'glass_sparkle', nightGlow: { r: 95, oy: 16, col: 'rgba(200, 255, 210, 0.36)' } },
+    { id: 'bldg_shell_shop', name: '贝壳与明信片小铺', sheet: 0, zoneId: 'zone_bookstore', w: 170, h: 180, worldScale: 1.22, targetX: 732, targetY: 552, zBase: 20, tolRadius: 74, isLarge: true, renderKey: 'bldg_shell_shop', nightGlow: { r: 85, oy: 18 } },
+    { id: 'bldg_surf_hut', name: '冲浪板租赁木屋', sheet: 0, zoneId: 'zone_harbor', w: 180, h: 180, worldScale: 1.20, targetX: 262, targetY: 1168, zBase: 20, tolRadius: 76, isLarge: true, renderKey: 'bldg_surf_hut', nightGlow: { r: 85, oy: 18 } },
+    { id: 'bldg_bus_stop', name: '复古沿海公交站亭', sheet: 0, zoneId: 'zone_boardwalk', w: 160, h: 150, worldScale: 1.16, targetX: 440, targetY: 858, zBase: 24, tolRadius: 70, isLarge: true, renderKey: 'bldg_bus_stop', nightGlow: { r: 70, oy: 0 } },
+    { id: 'pier_main', name: '木质栈桥码头', sheet: 0, zoneId: 'zone_harbor', w: 280, h: 170, worldScale: 1.20, targetX: 690, targetY: 1120, zBase: 10, tolRadius: 88, isLarge: true, renderKey: 'pier_main' },
+    { id: 'rock_reef', name: '礁石岬角群', sheet: 0, zoneId: 'zone_lighthouse', w: 260, h: 150, worldScale: 1.18, targetX: 1020, targetY: 1090, zBase: 10, tolRadius: 86, isLarge: true, renderKey: 'rock_reef', animType: 'wave_splash' },
+    { id: 'deck_viewpoint', name: '岬角木质观景台', sheet: 0, zoneId: 'zone_lighthouse', w: 200, h: 120, worldScale: 1.18, targetX: 928, targetY: 1108, zBase: 12, tolRadius: 74, isLarge: true, renderKey: 'deck_viewpoint' },
+    { id: 'kiosk_dessert', name: '海盐甜品亭', sheet: 0, zoneId: 'zone_boardwalk', w: 140, h: 150, worldScale: 1.18, targetX: 630, targetY: 770, zBase: 24, tolRadius: 70, isLarge: true, renderKey: 'kiosk_dessert', nightGlow: { r: 72, oy: 10, col: 'rgba(255, 205, 220, 0.4)' } },
+    { id: 'van_icecream', name: '手工冰淇淋车', sheet: 0, zoneId: 'zone_boardwalk', w: 170, h: 130, worldScale: 1.16, targetX: 800, targetY: 730, zBase: 52, tolRadius: 70, isLarge: true, renderKey: 'van_icecream', toySound: 'chime', nightGlow: { r: 70, oy: 0, col: 'rgba(255, 236, 170, 0.4)' } },
+    { id: 'plaza_steps', name: '白石台阶广场地台', sheet: 0, zoneId: 'zone_village', w: 230, h: 130, worldScale: 1.22, targetX: 300, targetY: 716, zBase: 10, tolRadius: 82, isLarge: true, renderKey: 'plaza_steps' },
+    { id: 'bldg_windmill', name: '海风旋转白风车', sheet: 0, zoneId: 'zone_village', w: 130, h: 200, worldScale: 1.18, targetX: 110, targetY: 798, zBase: 22, tolRadius: 70, isLarge: true, renderKey: 'bldg_windmill', animType: 'windmill' },
+    { id: 'bldg_boathouse', name: '蓝顶渔人船屋', sheet: 0, zoneId: 'zone_harbor', w: 170, h: 160, worldScale: 1.20, targetX: 452, targetY: 1062, zBase: 20, tolRadius: 74, isLarge: true, renderKey: 'bldg_boathouse', nightGlow: { r: 80, oy: 14 } },
+    { id: 'bldg_bell_tower', name: '白石小钟楼', sheet: 0, zoneId: 'zone_village', w: 120, h: 230, worldScale: 1.18, targetX: 338, targetY: 164, zBase: 20, tolRadius: 70, isLarge: true, renderKey: 'bldg_bell_tower', toySound: 'chime', nightGlow: { r: 70, oy: -50 } },
+    { id: 'boardwalk_arch', name: '「海风栈道」木拱门', sheet: 0, zoneId: 'zone_boardwalk', w: 160, h: 150, worldScale: 1.16, targetX: 136, targetY: 1060, zBase: 46, tolRadius: 70, isLarge: true, renderKey: 'boardwalk_arch' },
 
     // ==================== SHEET 2 (20): SIGNS, PENNANTS & TERRACES ====================
     { id: 'sign_bookstore', name: '「海风书屋」木刻招牌', sheet: 1, zoneId: 'zone_bookstore', w: 140, h: 70, targetX: 540, targetY: 330, zBase: 42, tolRadius: 62, renderKey: 'sign_bookstore', nightGlow: { r: 60, col: 'rgba(255, 220, 150, 0.4)' } },
@@ -299,7 +299,9 @@
     var DIE_PAD = 10;
     for (var s = 0; s < sheets.length; s++) {
       var sheet = sheets[s];
-      var list = stickers.filter(function (st) { return st.sheet === s; });
+      var list = stickers.filter(function (st) { return st.sheet === s; }).sort(function (a, b) {
+        return ((a.zBase || 50) * 10000 + (a.targetY || 0)) - ((b.zBase || 50) * 10000 + (b.targetY || 0));
+      });
       var cols = s === 0 ? 3 : 4;
       var padX = 22;
       var padTop = 58;
