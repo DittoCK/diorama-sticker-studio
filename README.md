@@ -1,2 +1,9 @@
-# diorama-sticker-studio
-造景贴纸宇宙 · Diorama Sticker Studio (3 worlds, 320 PET peel-and-place stickers, DIY sandbox &amp; Creator Studio)
+# 造景贴纸宇宙 · Diorama Sticker Studio
+
+在线试玩地址：**https://dittock.github.io/diorama-sticker-studio/**
+
+## 特色亮点
+- **三大百张级主题世界（共 320 张独立 PET 刀切贴纸）**：《小镇一角 · 旗舰版》（120 枚）、《深夜千灯美食街》（100 枚）、《蔚蓝灯塔与海边书店》（100 枚）
+- **实体工艺与物理撕拉**：18 条带任意角度 3D 卷边撕拉、弹性回弹、排废边框剥离、特油亮膜 / 全息镭射 / 和纸磨砂 / 烫金描边 4 种工艺、哑膜 / 细闪 / 星空 / 手账网格 4 面 3D 翻面底卡
+- **活过来的微缩城市**：动态晴/雨/雪天气与 24 小时昼夜光影、烟花庆典、街区巡游交通、抚摸猫咪与隐藏奇遇链、多轨 Lo-Fi 治愈混音台
+- **平台创作工坊**：跨主题 320+ 贴纸自由 DIY 混搭沙盒、纯前端 PNG/JPG 自动抠图变 PET 贴纸包制作器、15 秒 WebM 延时视频录制与作品分享码

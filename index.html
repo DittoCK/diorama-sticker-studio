@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>造景贴纸宇宙 · Diorama Sticker Studio</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="theme-matte">
+    <!-- 仅当运行环境禁用 JavaScript（如 iPhone 微信本地预览 HTML 附件）时可见 -->
+    <div id="js-blocked-notice" class="js-fallback-overlay">
+      <div class="js-fallback-card">
+        <div class="js-fallback-badge">造景贴纸宇宙 · Diorama Sticker Studio</div>
+        <h2>请使用浏览器或在线链接打开</h2>
+        <p>当前预览环境（例如 iPhone 微信直接预览本地 HTML 文件）已禁用交互脚本，无法体验撕拉贴纸动画。</p>
+        <p class="js-fallback-tip">点击右上角选择 <b>在 Safari / Chrome 打开</b>，或部署为在线网页链接后在微信内直接畅玩。</p>
+      </div>
+    </div>
+
+    <!-- 隐藏的贴纸包 JSON 文件导入器（大厅与工坊共用） -->
+    <input type="file" id="input-import-pack-file" accept=".json,.stickerpack.json,application/json" class="hidden" />
+
+    <!-- 3D 贴纸书架主题大厅 Overlay -->
+    <section id="studio-lobby" class="studio-lobby" aria-label="造景贴纸宇宙书架大厅">
+      <div class="lobby-backdrop-grain"></div>
+      <div class="lobby-toast hidden" id="lobby-toast" aria-live="polite"></div>
+      <div class="lobby-shell">
+        <header class="lobby-header">
+          <div class="lobby-brand">
+            <div class="lobby-logo-badge">✨ DIORAMA STICKER STUDIO</div>
+            <h1>造景贴纸宇宙</h1>
+            <p class="lobby-subtitle">250×350mm 物理撕拉造景工作台 · 三大主题 320+ 刀切贴纸 · 跨主题 DIY 混搭 · 离线创作者工坊</p>
+          </div>
+          <div class="lobby-header-actions">
+            <button class="tool-btn" id="btn-lobby-import" title="导入本地 .stickerpack.json 贴纸包">
+              <span>📥</span><span>导入贴纸包</span>
+            </button>
+            <button class="tool-btn accent" id="btn-lobby-close" title="返回当前造景画桌">
+              <span>回到画桌</span><span>✕</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- 第一层木质书架：全平台主题造景贴纸书 -->
+        <div class="shelf-section">
+          <div class="shelf-section-head">
+            <span class="shelf-label">📚 主题造景贴纸书架</span>
+            <span class="shelf-hint">点击任意实体贴纸书封面立即开贴，本地进度自动保存</span>
+          </div>
+          <div class="bookshelf-stage">
+            <div class="bookshelf-row" id="lobby-bookshelf">
+              <!-- JS 动态生成所有已注册主题包与自定义贴纸书封面 -->
+            </div>
+            <div class="wooden-shelf-ledge" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <!-- 第二层木质工坊架：DIY 自由混搭沙盒 & 创作者 PET 贴纸工坊 -->
+        <div class="shelf-section">
+          <div class="shelf-section-head">
+            <span class="shelf-label">🧰 创意工坊与自由沙盒</span>
+            <span class="shelf-hint">打破主题边界自由混搭，或把自己的照片变成刀切 PET 贴纸包</span>
+          </div>
+          <div class="studio-modes-grid">
+            <article class="studio-mode-card mode-diy">
+              <div class="mode-card-glow"></div>
+              <div class="mode-card-top">
+                <span class="mode-card-icon">🎨</span>
+                <div>
+                  <span class="mode-pill">320+ 全库自由混搭</span>
+                  <h3>跨主题自由 DIY 混搭沙盒</h3>
+                </div>
+              </div>
+              <p class="mode-card-desc">
+                汇聚小镇烟火、深夜美食街与海边书店全部贴纸！支持无限复用、任意缩放、15° 旋转、水平镜像、图层前后调序与工艺切换，打造你的梦幻街角。
+              </p>
+              <div class="mode-card-controls">
+                <label class="diy-base-picker">
+                  <span>选择底卡舞台：</span>
+                  <select id="diy-base-select"></select>
+                </label>
+                <button class="tool-btn accent" id="btn-enter-diy">🚀 进入 DIY 沙盒</button>
+              </div>
+            </article>
+
+            <article class="studio-mode-card mode-creator">
+              <div class="mode-card-glow"></div>
+              <div class="mode-card-top">
+                <span class="mode-card-icon">✂️</span>
+                <div>
+                  <span class="mode-pill">纯离线本地抠图打包</span>
+                  <h3>创作者 PET 贴纸工坊 &amp; 导入包</h3>
+                </div>
+              </div>
+              <p class="mode-card-desc">
+                拖入本地 PNG / JPG 插画或照片，自动智能去背 + 实时 PET 刀切白边预览，一键打包导出 <code>.stickerpack.json</code> 分享给好友，或直接导入他人作品开玩！
+              </p>
+              <div class="mode-card-controls">
+                <button class="tool-btn accent" id="btn-open-creator">✂️ 打开贴纸工坊</button>
+                <button class="tool-btn" id="btn-lobby-import-card">📂 导入 .stickerpack.json</button>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 顶部工艺台 HUD -->
+    <header class="hud-top">
+      <div class="hud-left">
+        <button class="tool-btn lobby-btn" id="btn-lobby" title="打开 3D 贴纸书架大厅，切换主题 / DIY / 创作者工坊">
+          <span>📚</span><span class="btn-text">大厅</span>
+        </button>
+
+        <div class="brand-pill" id="btn-pack-info" title="查看片区激活、隐藏奇遇与找猫图鉴">
+          <span class="brand-dot"></span>
+          <div class="brand-meta">
+            <div class="brand-title-line">
+              <span class="brand-title" id="pack-title">小镇一角 · 旗舰版</span>
+              <span class="mode-badge hidden" id="mode-badge">DIY 沙盒</span>
+            </div>
+            <span class="brand-sub" id="progress-text">已贴 0 / 120 · 片区 0/6</span>
+          </div>
+          <div class="mini-progress-track">
+            <div class="mini-progress-fill" id="progress-bar-fill"></div>
+          </div>
+        </div>
+
+        <button class="tool-btn" id="btn-stories" title="打开片区激活、隐藏奇遇剧情与寻猫图鉴">
+          <span>📖</span><span class="btn-text">图鉴</span>
+          <span class="hud-mini-badge" id="stories-badge">🐱 0/8</span>
+        </button>
+      </div>
+
+      <div class="hud-center">
+        <!-- 贴纸工具组 -->
+        <div class="tool-pill-group" role="group" aria-label="贴纸工具">
+          <button class="seg-btn active" id="tool-hand" data-tool="hand" title="手指/自由模式：撕拉贴纸、撸猫、拖动画面 (1)">
+            <span>✋</span><span class="btn-text">贴纸</span>
+          </button>
+          <button class="seg-btn" id="tool-tweezers" data-tool="tweezers" title="弯头镊子：防遮挡精准对位，点击已贴贴纸可揭起重贴 (2)">
+            <span>🪡</span><span class="btn-text">镊子</span>
+          </button>
+          <button class="seg-btn" id="tool-squeegee" data-tool="squeegee" title="刮板：抹平大件翘边，泛起亮膜高光 (3)">
+            <span>🪪</span><span class="btn-text">刮板</span>
+          </button>
+        </div>
+
+        <!-- 贴纸工艺与 4 面底卡组 -->
+        <div class="tool-pill-group" role="group" aria-label="工艺与底卡材质">
+          <button class="seg-btn" id="btn-sticker-finish" title="切换贴纸表面工艺：特油亮膜 / 全息镭射 / 和纸磨砂 / 烫金描边 (F)">
+            <span id="finish-icon">💎</span><span class="btn-text" id="finish-label">特油亮膜</span>
+          </button>
+          <button class="seg-btn" id="btn-card-surface" title="3D 翻转切换 4 种场景底卡：哑膜卡 / 细闪膜 / 星空暗卡 / 手账网格">
+            <span id="surface-icon">📄</span><span class="btn-text" id="surface-label">哑膜卡</span>
+          </button>
+        </div>
+
+        <!-- 天气、昼夜与烟花组 -->
+        <div class="tool-pill-group" role="group" aria-label="天气与昼夜氛围">
+          <button class="seg-btn" id="btn-weather-cycle" title="切换动态天气：晴天 / 细雨 / 飘雪 (W)">
+            <span id="weather-icon">☀️</span><span class="btn-text" id="weather-label">晴天</span>
+          </button>
+          <button class="seg-btn" id="btn-time-cycle" title="切换时段：白日 / 黄昏 / 夜市 (T)">
+            <span id="time-icon">🌤️</span><span class="btn-text" id="time-label">白日</span>
+          </button>
+          <button class="seg-btn" id="btn-fireworks" title="在造景上空绽放庆典烟花！">
+            <span>🎆</span><span class="btn-text">烟花</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <button class="tool-btn accent" id="btn-ref-toggle" title="展开/收起实体效果参考卡 (R)">
+          <span>🖼️</span><span class="btn-text">参考卡</span>
+        </button>
+        <button class="tool-btn" id="btn-overlay-peek" title="按住将参考卡半透明叠在底卡上比对 (Space)">
+          <span>👁️</span><span class="btn-text">叠图对照</span>
+        </button>
+        <button class="tool-btn icon-only" id="btn-audio-mixer" title="治愈音轨混音台与撕拉材质音效">🎵</button>
+        <button class="tool-btn icon-only" id="btn-reset-view" title="重置视角 (0)">🔍</button>
+        <button class="tool-btn icon-only" id="btn-timelapse" title="播放粘贴延时摄影回放">🎬</button>
+        <button class="tool-btn icon-only" id="btn-export" title="导出高清纪念卡、15s 短视频与作品分享码">📸</button>
+        <button class="tool-btn icon-only" id="btn-settings" title="手感工艺设置与存档">⚙️</button>
+      </div>
+    </header>
+
+    <!-- 主工作区：左侧/中央场景画布 + 右侧/底部 PET 贴纸册 -->
+    <main class="workspace">
+      <!-- 场景底卡画布区 -->
+      <section class="stage-area" id="stage-area">
+        <canvas id="scene-canvas"></canvas>
+
+        <!-- 顶部浮动轻播报 -->
+        <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+        <!-- DIY 自由沙盒选中贴纸变换控制条 -->
+        <div class="diy-transform-bar hidden" id="diy-transform-bar" role="toolbar" aria-label="DIY 贴纸变换工具条">
+          <span class="diy-sel-name" id="diy-selected-name">已选贴纸</span>
+          <div class="diy-bar-divider"></div>
+          <button class="diy-btn" id="diy-scale-down" title="缩小贴纸">－</button>
+          <span class="diy-scale-readout" id="diy-scale-label">100%</span>
+          <button class="diy-btn" id="diy-scale-up" title="放大贴纸">＋</button>
+          <div class="diy-bar-divider"></div>
+          <button class="diy-btn" id="diy-rot-left" title="逆时针旋转 15°">↺</button>
+          <button class="diy-btn" id="diy-rot-right" title="顺时针旋转 15°">↻</button>
+          <button class="diy-btn" id="diy-flip-x" title="水平镜像翻转">⇄</button>
+          <div class="diy-bar-divider"></div>
+          <button class="diy-btn" id="diy-layer-down" title="下移图层">⬇️</button>
+          <button class="diy-btn" id="diy-layer-up" title="上移图层">⬆️</button>
+          <button class="diy-btn" id="diy-finish-cycle" title="切换单枚贴纸工艺">✨</button>
+          <button class="diy-btn" id="diy-duplicate" title="复制一枚相同贴纸">📋</button>
+          <button class="diy-btn danger" id="diy-delete" title="删除选中贴纸">🗑️</button>
+          <button class="diy-btn" id="diy-deselect" title="取消选中">✕</button>
+        </div>
+
+        <!-- 底部状态提示胶囊 -->
+        <div class="stage-hint-bar" id="stage-hint-bar">
+          <span class="hint-dot"></span>
+          <span id="stage-hint-text">先在右侧第 1 张 PET 贴纸页右上角撕开排废膜，再参照效果卡开始造景吧</span>
+        </div>
+
+        <!-- 正在拖拽/撕拉时的全屏覆盖动画层（跨托盘与画布无缝渲染） -->
+        <canvas id="drag-overlay-canvas"></canvas>
+
+        <!-- 实体效果参考卡浮窗 -->
+        <aside class="ref-card-window" id="ref-card-window" aria-label="实体效果参考卡">
+          <div class="ref-card-header" id="ref-card-drag-handle">
+            <div class="ref-card-title">
+              <span class="ref-badge">效果参考卡</span>
+              <span class="ref-sub" id="ref-zoom-label">100%</span>
+            </div>
+            <div class="ref-card-actions">
+              <button class="mini-icon-btn" id="btn-ref-zoom-out" title="缩小参考卡">－</button>
+              <button class="mini-icon-btn" id="btn-ref-zoom-in" title="放大参考卡">＋</button>
+              <button class="mini-icon-btn" id="btn-ref-reset" title="重置参考卡视图">↺</button>
+              <button class="mini-icon-btn" id="btn-ref-close" title="收起参考卡">✕</button>
+            </div>
+          </div>
+          <div class="ref-card-body" id="ref-card-body">
+            <canvas id="ref-card-canvas"></canvas>
+            <div class="ref-card-tip">滚轮/双指缩放 · 拖动细看招牌与细节</div>
+          </div>
+          <div class="ref-resize-handle" id="ref-resize-handle" title="拖拽调整参考卡大小"></div>
+        </aside>
+      </section>
+
+      <!-- PET 透明贴纸册（桌面在右侧，手机在底部可折叠） -->
+      <aside class="pet-binder" id="pet-binder">
+        <div class="binder-mobile-bar" id="binder-mobile-toggle">
+          <div class="binder-grip"></div>
+          <span class="binder-mobile-label" id="binder-mobile-label">PET 贴纸册 · 点击展开/收起</span>
+        </div>
+
+        <div class="binder-header">
+          <div class="binder-title-row">
+            <span class="binder-title" id="binder-title">PET 刀切贴纸册</span>
+            <div class="binder-header-actions">
+              <button class="mini-pill-btn" id="btn-hint-find" title="在参考卡上闪烁当前选中贴纸的大致位置">🔎 参考卡找位</button>
+              <button class="mini-pill-btn" id="btn-sheet-zoom" title="放大/还原贴纸页视图">🔍 1x</button>
+            </div>
+          </div>
+
+          <!-- DIY 模式专属：跨主题贴纸包切换条 -->
+          <div class="diy-pack-bar hidden" id="diy-pack-bar" role="tablist" aria-label="切换跨主题贴纸库"></div>
+
+          <!-- PET 贴纸页签 -->
+          <div class="sheet-tabs" id="sheet-tabs" role="tablist">
+            <!-- JS 动态填充 PET 页签 -->
+          </div>
+        </div>
+
+        <!-- 当前贴纸页主视口 -->
+        <div class="pet-sheet-stage" id="pet-sheet-stage">
+          <canvas id="pet-sheet-canvas"></canvas>
+
+          <!-- 排废操作快捷按钮（可一键撕除，或直接手撕） -->
+          <div class="waste-banner" id="waste-banner">
+            <span class="waste-banner-text">✨ 按住右上角发光卷角往左下拖拽，体验丝滑排废！</span>
+            <button class="waste-skip-btn" id="btn-quick-waste">一键排废</button>
+          </div>
+        </div>
+
+        <!-- 当前选中/悬停贴纸名片栏 -->
+        <div class="sticker-inspector" id="sticker-inspector">
+          <div class="inspector-main">
+            <span class="inspector-tag" id="inspector-zone-tag">第 1 张</span>
+            <span class="inspector-name" id="inspector-name">按住任意贴纸往外拉，感受卷边撕起</span>
+          </div>
+          <span class="inspector-count" id="sheet-remaining-count">本页剩余 18 张</span>
+        </div>
+      </aside>
+    </main>
+
+    <!-- 延时回放浮层控制条 -->
+    <div class="timelapse-bar hidden" id="timelapse-bar">
+      <span class="tl-dot"></span>
+      <span id="tl-status">正在播放造景延时摄影...</span>
+      <div class="tl-track"><div class="tl-fill" id="tl-fill"></div></div>
+      <button class="mini-pill-btn" id="btn-tl-stop">结束回放</button>
+    </div>
+
+    <!-- 奇遇、片区与找猫图鉴弹窗 -->
+    <div class="modal-backdrop hidden" id="modal-stories">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <div>
+            <h3 id="stories-modal-title">📖 造景奇遇 · 片区与寻猫图鉴</h3>
+            <p class="modal-desc" id="stories-modal-desc">拼齐片区通电活过来、触发隐藏互动奇遇链，顺手摸摸藏在街角的小猫吧！</p>
+          </div>
+          <button class="mini-icon-btn" data-close-modal="modal-stories">✕</button>
+        </div>
+
+        <div class="modal-tabs" role="tablist">
+          <button class="modal-tab active" id="tab-story-zones" data-story-tab="zones">🏘️ 六大片区</button>
+          <button class="modal-tab" id="tab-story-chains" data-story-tab="chains">✨ 隐藏奇遇链</button>
+          <button class="modal-tab" id="tab-story-cats" data-story-tab="cats">🐱 躲猫猫寻猫</button>
+        </div>
+
+        <div class="modal-tab-body">
+          <div class="story-panel" id="panel-story-zones">
+            <div class="zones-grid" id="zones-grid"></div>
+          </div>
+          <div class="story-panel hidden" id="panel-story-chains">
+            <div class="stories-list" id="stories-list"></div>
+          </div>
+          <div class="story-panel hidden" id="panel-story-cats">
+            <div class="cats-grid" id="cats-grid"></div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <span id="zones-summary-text">当前已完成 0 / 120 张贴纸</span>
+          <button class="tool-btn accent" data-close-modal="modal-stories">继续造景</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 治愈音轨混音台弹窗 -->
+    <div class="modal-backdrop hidden" id="modal-audio">
+      <div class="modal-card modal-sm">
+        <div class="modal-header">
+          <div>
+            <h3>🎵 治愈音轨混音台</h3>
+            <p class="modal-desc" id="audio-theme-label">当前主题音轨：市井暖阳八音盒</p>
+          </div>
+          <button class="mini-icon-btn" data-close-modal="modal-audio">✕</button>
+        </div>
+
+        <div class="settings-list audio-mixer-body">
+          <label class="setting-row">
+            <div>
+              <div class="setting-title">🎹 治愈 Lo-Fi / 八音盒伴奏</div>
+              <div class="setting-sub">随主题自动切换的和弦循环旋律</div>
+            </div>
+            <input type="checkbox" id="opt-music-on" checked />
+          </label>
+
+          <div class="mixer-slider-row">
+            <div class="mixer-slider-head">
+              <span>伴奏音量</span>
+              <span id="vol-music-val">55%</span>
+            </div>
+            <input type="range" id="vol-music" min="0" max="100" value="55" />
+          </div>
+
+          <div class="mixer-slider-row">
+            <div class="mixer-slider-head">
+              <span>🌧️ 天气与街景环境音</span>
+              <span id="vol-ambience-val">60%</span>
+            </div>
+            <input type="range" id="vol-ambience" min="0" max="100" value="60" />
+          </div>
+
+          <div class="mixer-slider-row">
+            <div class="mixer-slider-head">
+              <span>🔊 撕拉 / 压实 / 互动 ASMR 音效</span>
+              <span id="vol-sfx-val">85%</span>
+            </div>
+            <input type="range" id="vol-sfx" min="0" max="100" value="85" />
+          </div>
+
+          <label class="setting-row">
+            <div>
+              <div class="setting-title">📀 黑胶唱片底噪（Vinyl Crackle）</div>
+              <div class="setting-sub">轻微温暖的复古黑胶沙沙氛围</div>
+            </div>
+            <input type="checkbox" id="opt-vinyl-on" checked />
+          </label>
+
+          <div class="peel-tex-section">
+            <div class="setting-title">✨ 撕拉声学材质（ASMR Peel Texture）</div>
+            <div class="setting-sub">切换撕起贴纸时的不同粘胶剥离声效</div>
+            <div class="peel-tex-grid">
+              <button class="peel-tex-btn active" id="peel-tex-pet" data-peel-tex="pet">
+                <span>💎</span><b>PET 亮膜</b><small>清脆丝滑</small>
+              </button>
+              <button class="peel-tex-btn" id="peel-tex-washi" data-peel-tex="washi">
+                <span>📜</span><b>和纸磨砂</b><small>微纤维纸感</small>
+              </button>
+              <button class="peel-tex-btn" id="peel-tex-resin" data-peel-tex="resin">
+                <span>🍯</span><b>厚滴胶</b><small>软韧回弹</small>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button class="tool-btn" id="btn-audio-test">🎧 试听撕拉手感声</button>
+          <button class="tool-btn accent" data-close-modal="modal-audio">完成调音</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 手感设置与存档弹窗 -->
+    <div class="modal-backdrop hidden" id="modal-settings">
+      <div class="modal-card modal-sm">
+        <div class="modal-header">
+          <div>
+            <h3>⚙️ 手感工艺设置</h3>
+            <p class="modal-desc">所有主题进度会自动独立本地存盘，随时切换下次接着贴</p>
+          </div>
+          <button class="mini-icon-btn" data-close-modal="modal-settings">✕</button>
+        </div>
+        <div class="settings-list">
+          <label class="setting-row">
+            <div>
+              <div class="setting-title">开启排废边框仪式感</div>
+              <div class="setting-sub">每张新 PET 页需先撕掉外圈废料膜</div>
+            </div>
+            <input type="checkbox" id="opt-waste-peel" checked />
+          </label>
+          <label class="setting-row">
+            <div>
+              <div class="setting-title">大件贴纸手动画刮压平</div>
+              <div class="setting-sub">关闭后所有贴纸放下即自动完美服帖</div>
+            </div>
+            <input type="checkbox" id="opt-manual-squeegee" checked />
+          </label>
+          <label class="setting-row">
+            <div>
+              <div class="setting-title">极轻微对位磁吸</div>
+              <div class="setting-sub">极靠近参考位置时轻吸对齐（仍允许完全自由摆放）</div>
+            </div>
+            <input type="checkbox" id="opt-gentle-snap" />
+          </label>
+          <label class="setting-row">
+            <div>
+              <div class="setting-title">ASMR 撕拉与市井总音效</div>
+              <div class="setting-sub">总音频开关（细项可点击顶部 🎵 混音台调节）</div>
+            </div>
+            <input type="checkbox" id="opt-sound" checked />
+          </label>
+          <label class="setting-row">
+            <div>
+              <div class="setting-title">特油亮膜 / 镭射流光特效</div>
+              <div class="setting-sub">拖拽、倾斜与划过时展现高光工艺反射</div>
+            </div>
+            <input type="checkbox" id="opt-gloss-fx" checked />
+          </label>
+        </div>
+
+        <div class="settings-actions">
+          <button class="danger-btn" id="btn-reset-save">🗑️ 清空重贴当前场景</button>
+          <button class="tool-btn" id="btn-demo-fill" title="体验模式：一键贴完所有贴纸欣赏动态活世界">✨ 一键预览成品效果</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 纪念卡、15s WebM 延时视频与作品分享码导出弹窗 -->
+    <div class="modal-backdrop hidden" id="modal-export">
+      <div class="modal-card modal-export-card">
+        <div class="modal-header">
+          <div>
+            <h3>📸 纪念卡 · 15s 短视频与分享码</h3>
+            <p class="modal-desc">可保存高清纪念卡 PNG、录制 15 秒 WebM 造景延时短视频，或复制分享码给好友！</p>
+          </div>
+          <button class="mini-icon-btn" data-close-modal="modal-export">✕</button>
+        </div>
+
+        <div class="export-scroll-body">
+          <div class="export-preview-wrap">
+            <img id="export-preview-img" alt="造景成品纪念卡" />
+          </div>
+
+          <div class="export-action-row">
+            <span id="export-meta-text">已保留当前底卡材质、天气与亮膜光影</span>
+            <a class="tool-btn accent" id="btn-download-png" download="造景贴纸纪念卡.png">⬇️ 下载高清 PNG</a>
+          </div>
+
+          <!-- 15 秒 WebM 延时视频录制 -->
+          <div class="export-subcard">
+            <div class="export-subcard-head">
+              <div>
+                <div class="setting-title">🎬 15 秒造景延时短视频 (WebM)</div>
+                <div class="setting-sub">将你从第一张到最后一张贴纸的造景过程录制成高清短视频</div>
+              </div>
+              <button class="tool-btn" id="btn-record-webm">🎬 录制 15 秒 WebM 延时视频</button>
+            </div>
+            <div class="webm-progress-wrap hidden" id="webm-progress-wrap">
+              <div class="webm-progress-head">
+                <span id="webm-status-text">准备录制延时视频...</span>
+                <a class="mini-pill-btn hidden" id="btn-download-webm" download="造景贴纸-15s延时.webm">⬇️ 下载 WebM 视频</a>
+              </div>
+              <div class="zone-bar"><div class="zone-bar-fill" id="webm-progress-fill"></div></div>
+            </div>
+          </div>
+
+          <!-- 作品分享码复制与导入 -->
+          <div class="export-subcard">
+            <div class="export-subcard-head">
+              <div>
+                <div class="setting-title">🔗 作品分享码（复制 / 导入布局）</div>
+                <div class="setting-sub">无需服务器，把你摆放好的整张街角编成分享码发给好友还原欣赏</div>
+              </div>
+              <button class="tool-btn" id="btn-copy-share-code">📋 复制分享码</button>
+            </div>
+            <div class="share-code-row">
+              <input type="text" id="share-code-input" class="studio-input" placeholder="点击「复制分享码」生成，或粘贴好友分享码点击导入..." />
+              <button class="mini-pill-btn" id="btn-import-share-code">📥 导入</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 创作者 PET 贴纸工坊 Modal -->
+    <div class="modal-backdrop hidden" id="modal-creator">
+      <div class="modal-card modal-xl">
+        <div class="modal-header">
+          <div>
+            <h3>✂️ 创作者 PET 贴纸工坊 &amp; 导入包</h3>
+            <p class="modal-desc">拖入任意 PNG/JPG 素材 -> 纯前端智能去背 -> 实时 PET 刀切白边预览 -> 打包导出或立即开贴！</p>
+          </div>
+          <button class="mini-icon-btn" data-close-modal="modal-creator">✕</button>
+        </div>
+
+        <div class="creator-body">
+          <div class="creator-left">
+            <div class="creator-meta-row">
+              <input type="text" id="creator-pack-title" class="studio-input" value="我的专属造景包" placeholder="输入自定义贴纸包名称" />
+              <input type="text" id="creator-pack-subtitle" class="studio-input" value="创作者工坊自制 PET 贴纸集" placeholder="副标题 / 简介" />
+            </div>
+
+            <div class="creator-dropzone" id="creator-dropzone">
+              <input type="file" id="creator-file-input" accept="image/*" multiple class="hidden" />
+              <div class="dropzone-icon">🖼️</div>
+              <div class="dropzone-title">拖拽本地 PNG / JPG 图片到这里，或点击选择文件</div>
+              <div class="dropzone-sub">支持透明 PNG 或纯色背景插画，可一次拖入多张</div>
+            </div>
+
+            <div class="creator-preview-panel">
+              <div class="creator-preview-canvas-wrap">
+                <canvas id="creator-preview-canvas" width="240" height="240"></canvas>
+                <span class="creator-preview-status" id="creator-preview-status">等待导入素材预览 PET 刀切效果</span>
+              </div>
+
+              <div class="creator-cut-controls">
+                <label class="creator-field">
+                  <span>贴纸名称</span>
+                  <input type="text" id="creator-sticker-name" class="studio-input" placeholder="例如：手绘咖啡杯" />
+                </label>
+
+                <label class="creator-field">
+                  <span>智能抠图模式</span>
+                  <select id="creator-bg-mode" class="studio-select">
+                    <option value="corners">✨ 四角漫水自动去背（推荐）</option>
+                    <option value="white">☁️ 去除浅白/米色底</option>
+                    <option value="none">🖼️ 保留原图（透明 PNG）</option>
+                  </select>
+                </label>
+
+                <div class="mixer-slider-row">
+                  <div class="mixer-slider-head">
+                    <span>去背容差</span>
+                    <span id="creator-tolerance-val">34</span>
+                  </div>
+                  <input type="range" id="creator-tolerance" min="6" max="95" value="34" />
+                </div>
+
+                <button class="tool-btn accent" id="btn-creator-add">➕ 加入当前贴纸包</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="creator-right">
+            <div class="creator-list-head">
+              <span class="setting-title">📦 本包已收录贴纸</span>
+              <span class="inspector-count" id="creator-count-label">0 枚贴纸</span>
+            </div>
+            <div class="creator-sticker-list" id="creator-sticker-list">
+              <div class="creator-empty">还没有添加贴纸哦，先从左侧拖入图片吧！</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer creator-footer">
+          <div class="creator-footer-left">
+            <button class="tool-btn" id="btn-creator-import-json">📂 导入 .stickerpack.json</button>
+            <button class="tool-btn" id="btn-creator-export-json">💾 导出 .stickerpack.json</button>
+          </div>
+          <button class="tool-btn accent" id="btn-creator-play">🚀 保存并立即撕贴开玩！</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 立即隐藏无 JS 兜底提示 -->
+  <script>
+    (function () {
+      var el = document.getElementById('js-blocked-notice');
+      if (el) el.style.display = 'none';
+    })();
+  </script>
+
+  <!-- 造景贴纸宇宙核心引擎与全套主题包（经典脚本顺序加载，零外部 CDN，支持本地双击与静态部署） -->
+  <script src="js/engine-audio.js"></script>
+  <script src="js/engine-stickers.js"></script>
+  <script src="js/engine-peel.js"></script>
+  <script src="js/engine-world-fx.js"></script>
+  <script src="packs/town-corner/pack-art.js"></script>
+  <script src="packs/town-corner/pack-meta.js"></script>
+  <script src="packs/night-market/pack-art.js"></script>
+  <script src="packs/night-market/pack-meta.js"></script>
+  <script src="packs/coastal-bookstore/pack-art.js"></script>
+  <script src="packs/coastal-bookstore/pack-meta.js"></script>
+  <script src="js/engine-creator.js"></script>
+  <script src="js/engine-core.js"></script>
+  <script src="js/engine-ui.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
