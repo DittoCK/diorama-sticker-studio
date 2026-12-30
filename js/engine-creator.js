@@ -320,8 +320,486 @@
     };
   }
 
-  // 2. Clean Craft Board Renderer for Custom / Imported Creator Packs
-  function createCustomPackArt(title, subtitle) {
+  // 1b. Smart Image Classifier: detects full-bleed 'scene' vs multi-sticker 'sheet' vs isolated 'single' sticker
+  function analyzeUploadedImage(img) {
+    var srcW = (img && (img.naturalWidth || img.width)) || 120;
+    var srcH = (img && (img.naturalHeight || img.height)) || 120;
+    var scale = Math.min(1, 128 / Math.max(1, srcW, srcH));
+    var w = Math.max(8, Math.round(srcW * scale));
+    var h = Math.max(8, Math.round(srcH * scale));
+    var c = makeCanvas(w, h);
+    var ctx = c.getContext('2d');
+    try { ctx.drawImage(img, 0, 0, w, h); } catch (e) {}
+    var imgData = null;
+    try { imgData = ctx.getImageData(0, 0, w, h); } catch (e) { imgData = null; }
+    if (!imgData || !imgData.data) {
+      return { kind: 'single', aspect: srcW / Math.max(1, srcH), islands: 1, uniformBorder: 1, transparentRatio: 0 };
+    }
+    var d = imgData.data;
+    var total = w * h;
+    var transparent = 0;
+    for (var i = 0; i < total; i++) {
+      if (d[i * 4 + 3] < 24) transparent++;
+    }
+    var transparentRatio = transparent / total;
+
+    // Inspect outer border ring uniformity (solid background vs full-bleed scene artwork)
+    var borderPts = [];
+    for (var bx = 0; bx < w; bx++) {
+      borderPts.push(bx, (h - 1) * w + bx);
+    }
+    for (var by = 1; by < h - 1; by++) {
+      borderPts.push(by * w, by * w + (w - 1));
+    }
+    // Reference color from corners
+    var cornerIdx = [0, w - 1, (h - 1) * w, (h - 1) * w + (w - 1)];
+    var cr = 0, cg = 0, cb = 0, cCount = 0;
+    for (var ci = 0; ci < cornerIdx.length; ci++) {
+      var co = cornerIdx[ci] * 4;
+      if (d[co + 3] >= 24) {
+        cr += d[co]; cg += d[co + 1]; cb += d[co + 2]; cCount++;
+      }
+    }
+    if (cCount > 0) { cr /= cCount; cg /= cCount; cb /= cCount; }
+
+    var borderMatch = 0;
+    var borderTransparent = 0;
+    for (var bi = 0; bi < borderPts.length; bi++) {
+      var po = borderPts[bi] * 4;
+      if (d[po + 3] < 24) {
+        borderTransparent++;
+        borderMatch++;
+      } else if (cCount > 0) {
+        var dr = d[po] - cr, dg = d[po + 1] - cg, db = d[po + 2] - cb;
+        if (dr * dr + dg * dg + db * db <= 38 * 38) borderMatch++;
+      }
+    }
+    var uniformBorder = borderMatch / Math.max(1, borderPts.length);
+    var hasBg = transparentRatio >= 0.14 || borderTransparent / Math.max(1, borderPts.length) >= 0.6 || uniformBorder >= 0.78;
+
+    if (!hasBg) {
+      return {
+        kind: 'scene',
+        aspect: srcW / Math.max(1, srcH),
+        islands: 1,
+        uniformBorder: uniformBorder,
+        transparentRatio: transparentRatio
+      };
+    }
+
+    // Build quick foreground mask to count distinct sticker islands (sheet vs single sticker)
+    var fg = new Uint8Array(total);
+    for (var pi = 0; pi < total; pi++) {
+      var o = pi * 4;
+      if (d[o + 3] < 24) continue;
+      if (transparentRatio < 0.14 && cCount > 0) {
+        var r0 = d[o] - cr, g0 = d[o + 1] - cg, b0 = d[o + 2] - cb;
+        if (r0 * r0 + g0 * g0 + b0 * b0 <= 36 * 36) continue;
+      }
+      fg[pi] = 1;
+    }
+
+    // 1px dilation so fine gaps inside one sticker don't split it
+    var dil = new Uint8Array(total);
+    for (var yy = 0; yy < h; yy++) {
+      for (var xx = 0; xx < w; xx++) {
+        var idx = yy * w + xx;
+        if (!fg[idx]) continue;
+        dil[idx] = 1;
+        if (xx > 0) dil[idx - 1] = 1;
+        if (xx + 1 < w) dil[idx + 1] = 1;
+        if (yy > 0) dil[idx - w] = 1;
+        if (yy + 1 < h) dil[idx + w] = 1;
+      }
+    }
+
+    var vis = new Uint8Array(total);
+    var q = new Int32Array(total);
+    var minArea = Math.max(16, Math.round(total * 0.008));
+    var islands = 0;
+    for (var k = 0; k < total; k++) {
+      if (!dil[k] || vis[k]) continue;
+      var head = 0, tail = 0;
+      vis[k] = 1;
+      q[tail++] = k;
+      while (head < tail) {
+        var cur = q[head++];
+        var cx = cur % w;
+        var cy = (cur - cx) / w;
+        if (cx > 0 && dil[cur - 1] && !vis[cur - 1]) { vis[cur - 1] = 1; q[tail++] = cur - 1; }
+        if (cx + 1 < w && dil[cur + 1] && !vis[cur + 1]) { vis[cur + 1] = 1; q[tail++] = cur + 1; }
+        if (cy > 0 && dil[cur - w] && !vis[cur - w]) { vis[cur - w] = 1; q[tail++] = cur - w; }
+        if (cy + 1 < h && dil[cur + w] && !vis[cur + w]) { vis[cur + w] = 1; q[tail++] = cur + w; }
+      }
+      if (tail >= minArea) islands++;
+    }
+
+    return {
+      kind: islands >= 2 ? 'sheet' : 'single',
+      aspect: srcW / Math.max(1, srcH),
+      islands: Math.max(1, islands),
+      uniformBorder: uniformBorder,
+      transparentRatio: transparentRatio
+    };
+  }
+
+  // Compute optimal (cols, rows) grid for desired piece count & image aspect ratio
+  function resolveSceneGrid(pieceCount, aspect) {
+    var count = Number(pieceCount) || 12;
+    var portrait = (aspect || 0.75) < 0.92;
+    var square = (aspect || 0.75) >= 0.92 && (aspect || 0.75) <= 1.12;
+    if (count <= 6) return portrait ? { cols: 2, rows: 3 } : { cols: 3, rows: 2 };
+    if (count <= 9) return { cols: 3, rows: 3 };
+    if (count <= 12) return square ? { cols: 3, rows: 4 } : (portrait ? { cols: 3, rows: 4 } : { cols: 4, rows: 3 });
+    if (count <= 16) return { cols: 4, rows: 4 };
+    if (count <= 20) return portrait ? { cols: 4, rows: 5 } : { cols: 5, rows: 4 };
+    return portrait ? { cols: 4, rows: 6 } : { cols: 6, rows: 4 };
+  }
+
+  // Build deterministic interlocking edge path helper (smooth organic wave/tab curves, ZERO jagged corners!)
+  function traceTilePath(ctx, x0, y0, cellW, cellH, r, c, rows, cols, cutStyle, padRight, padBottom) {
+    var x1 = x0 + cellW + (padRight || 0);
+    var y1 = y0 + cellH + (padBottom || 0);
+    var isWavy = cutStyle !== 'grid';
+    var tabAmp = isWavy ? Math.min(cellW, cellH) * 0.145 : 0;
+
+    function hDir(row, col) { return ((row + col) % 2 === 0) ? 1 : -1; }
+    function vDir(row, col) { return ((row * 3 + col) % 2 === 0) ? 1 : -1; }
+
+    function drawHEdge(ax, bx, y, dir, forward) {
+      if (!isWavy || dir === 0) {
+        ctx.lineTo(bx, y);
+        return;
+      }
+      var len = bx - ax;
+      var s = dir * tabAmp;
+      var p1 = ax + len * 0.30;
+      var p2 = ax + len * 0.38;
+      var pm = ax + len * 0.50;
+      var p3 = ax + len * 0.62;
+      var p4 = ax + len * 0.70;
+      ctx.lineTo(p1, y);
+      ctx.bezierCurveTo(p2, y, p2 - len * 0.04, y + s, pm, y + s);
+      ctx.bezierCurveTo(p3 + len * 0.04, y + s, p3, y, p4, y);
+      ctx.lineTo(bx, y);
+    }
+
+    function drawVEdge(x, ay, by, dir) {
+      if (!isWavy || dir === 0) {
+        ctx.lineTo(x, by);
+        return;
+      }
+      var len = by - ay;
+      var s = dir * tabAmp;
+      var p1 = ay + len * 0.30;
+      var p2 = ay + len * 0.38;
+      var pm = ay + len * 0.50;
+      var p3 = ay + len * 0.62;
+      var p4 = ay + len * 0.70;
+      ctx.lineTo(x, p1);
+      ctx.bezierCurveTo(x, p2, x + s, p2 - len * 0.04, x + s, pm);
+      ctx.bezierCurveTo(x + s, p3 + len * 0.04, x, p3, x, p4);
+      ctx.lineTo(x, by);
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    // Top edge (left -> right)
+    drawHEdge(x0, x1, y0, r === 0 ? 0 : hDir(r, c), true);
+    // Right edge (top -> bottom)
+    drawVEdge(x1, y0, y1, c === cols - 1 ? 0 : vDir(r, c + 1));
+    // Bottom edge (right -> left)
+    drawHEdge(x1, x0, y1, r === rows - 1 ? 0 : hDir(r + 1, c), false);
+    // Left edge (bottom -> top)
+    drawVEdge(x0, y1, y0, c === 0 ? 0 : vDir(r, c));
+    ctx.closePath();
+  }
+
+  // 1c. Full-Scene Interlocking Diorama Slicer (turns ANY full illustration/photo into a complete full-card sticker diorama!)
+  function sliceSceneIntoInterlockingStickers(img, opts) {
+    opts = opts || {};
+    var worldW = opts.worldW || 1200;
+    var worldH = opts.worldH || 1620;
+    var srcW = (img && (img.naturalWidth || img.width)) || 600;
+    var srcH = (img && (img.naturalHeight || img.height)) || 800;
+    var aspect = srcW / Math.max(1, srcH);
+    var pieceCount = Number(opts.pieceCount) || 12;
+    var cutStyle = opts.cutStyle || 'puzzle'; // 'puzzle' | 'grid'
+    var grid = resolveSceneGrid(pieceCount, aspect);
+    var cols = grid.cols;
+    var rows = grid.rows;
+
+    // Fit full artwork cleanly inside the printed diorama frame (leaving crisp border & collector footer!)
+    var frameX = 48, frameY = 48, frameW = worldW - 96, frameH = worldH - 124;
+    var fitScale = Math.min(frameW / Math.max(1, srcW), frameH / Math.max(1, srcH));
+    var artW = Math.round(srcW * fitScale);
+    var artH = Math.round(srcH * fitScale);
+    var artX = Math.round(frameX + (frameW - artW) * 0.5);
+    var artY = Math.round(frameY + (frameH - artH) * 0.5);
+
+    // Master rasterized artwork canvas at balanced crisp resolution (max 960px long edge)
+    var masterScale = Math.min(1, 960 / Math.max(artW, artH));
+    var mW = Math.max(cols * 48, Math.round(artW * masterScale));
+    var mH = Math.max(rows * 48, Math.round(artH * masterScale));
+    var masterC = makeCanvas(mW, mH);
+    var mctx = masterC.getContext('2d');
+    mctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in mctx) mctx.imageSmoothingQuality = 'high';
+    if (img) {
+      try { mctx.drawImage(img, 0, 0, mW, mH); } catch (e) {}
+    }
+
+    // Generate lightweight faded blueprint watermark of full image for the scene base card
+    var baseW = Math.min(480, mW);
+    var baseH = Math.max(1, Math.round(baseW * (mH / Math.max(1, mW))));
+    var baseC = makeCanvas(baseW, baseH);
+    var bctx = baseC.getContext('2d');
+    bctx.drawImage(masterC, 0, 0, baseW, baseH);
+    var baseDataUrl = '';
+    try { baseDataUrl = baseC.toDataURL('image/jpeg', 0.72); } catch (e) {
+      try { baseDataUrl = baseC.toDataURL('image/png'); } catch (e2) {}
+    }
+
+    var cellW = artW / cols;
+    var cellH = artH / rows;
+    var tabOverhang = cutStyle === 'grid' ? 0 : Math.min(cellW, cellH) * 0.165;
+    var bleedWorld = 1.8; // tiny seamless tuck under adjacent higher-z piece -> ZERO hairline crack at any zoom!
+    var maxTilePx = 310;
+    var stickers = [];
+    var baseName = (opts.baseName && String(opts.baseName).trim()) || '画幅拼块';
+
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        var idx = r * cols + c;
+        var wx0 = artX + c * cellW;
+        var wy0 = artY + r * cellH;
+        var padL = c === 0 ? 0 : tabOverhang;
+        var padR = c === cols - 1 ? 0 : (tabOverhang + bleedWorld);
+        var padT = r === 0 ? 0 : tabOverhang;
+        var padB = r === rows - 1 ? 0 : (tabOverhang + bleedWorld);
+
+        var boxX0 = wx0 - padL;
+        var boxY0 = wy0 - padT;
+        var boxW = cellW + padL + padR;
+        var boxH = cellH + padT + padB;
+
+        var tileScale = Math.min(1, maxTilePx / Math.max(boxW, boxH));
+        var outW = Math.max(32, Math.round(boxW * tileScale));
+        var outH = Math.max(32, Math.round(boxH * tileScale));
+        var sx = outW / boxW;
+        var sy = outH / boxH;
+
+        var tileC = makeCanvas(outW, outH);
+        var tctx = tileC.getContext('2d');
+        tctx.imageSmoothingEnabled = true;
+        if ('imageSmoothingQuality' in tctx) tctx.imageSmoothingQuality = 'high';
+
+        // Pass 1: exact mathematically identical interlocking silhouette curve
+        tctx.save();
+        tctx.scale(sx, sy);
+        tctx.translate(-boxX0, -boxY0);
+        traceTilePath(tctx, wx0, wy0, cellW, cellH, r, c, rows, cols, cutStyle, 0, 0);
+        tctx.clip();
+        tctx.drawImage(masterC, artX, artY, artW, artH);
+        tctx.restore();
+
+        // Pass 2 & 3: real pixel 1.5px bleed tucked under right/bottom higher-Z neighbors -> ZERO anti-aliasing seam crack!
+        if (c < cols - 1) {
+          tctx.save();
+          tctx.globalCompositeOperation = 'destination-over';
+          tctx.scale(sx, sy);
+          tctx.translate(-boxX0, -boxY0);
+          traceTilePath(tctx, wx0 + bleedWorld, wy0, cellW, cellH, r, c, rows, cols, cutStyle, 0, 0);
+          tctx.clip();
+          tctx.drawImage(masterC, artX, artY, artW, artH);
+          tctx.restore();
+        }
+        if (r < rows - 1) {
+          tctx.save();
+          tctx.globalCompositeOperation = 'destination-over';
+          tctx.scale(sx, sy);
+          tctx.translate(-boxX0, -boxY0);
+          traceTilePath(tctx, wx0, wy0 + bleedWorld, cellW, cellH, r, c, rows, cols, cutStyle, 0, 0);
+          tctx.clip();
+          tctx.drawImage(masterC, artX, artY, artW, artH);
+          tctx.restore();
+        }
+
+        var dataUrl = '';
+        try { dataUrl = tileC.toDataURL('image/png'); } catch (e) {}
+        try { tileC.src = dataUrl; } catch (e) {}
+
+        var worldScale = boxW / outW;
+        var numStr = (idx + 1 < 10 ? '0' : '') + (idx + 1);
+        stickers.push({
+          id: 'scene_' + numStr + '_' + Math.random().toString(36).slice(2, 5),
+          name: baseName + ' #' + numStr,
+          w: outW,
+          h: outH,
+          worldScale: Math.round(worldScale * 10000) / 10000,
+          targetX: Math.round((boxX0 + boxW * 0.5) * 10) / 10,
+          targetY: Math.round((boxY0 + boxH * 0.5) * 10) / 10,
+          zBase: 20 + idx,
+          tolRadius: Math.max(70, Math.round(Math.min(cellW, cellH) * 0.42)),
+          isLarge: false,
+          dataUrl: dataUrl,
+          imageEl: tileC
+        });
+      }
+    }
+
+    return {
+      cols: cols,
+      rows: rows,
+      cutStyle: cutStyle,
+      artRect: { x: artX, y: artY, w: artW, h: artH },
+      baseImageDataUrl: opts.includeWatermark === false ? '' : baseDataUrl,
+      baseImageEl: opts.includeWatermark === false ? null : baseC,
+      stickers: stickers
+    };
+  }
+
+  // 1d. Multi-Sticker Sheet Auto-Splitter (detects disconnected islands via BFS and extracts each sticker cleanly!)
+  function splitStickerSheetAuto(img, opts) {
+    opts = opts || {};
+    var tolerance = typeof opts.tolerance === 'number' ? opts.tolerance : 34;
+    var bgMode = opts.mode || 'corners';
+    var maxStickers = opts.maxStickers || 36;
+    var srcW = (img && (img.naturalWidth || img.width)) || 300;
+    var srcH = (img && (img.naturalHeight || img.height)) || 300;
+    var workScale = Math.min(1, 760 / Math.max(1, srcW, srcH));
+    var w = Math.max(16, Math.round(srcW * workScale));
+    var h = Math.max(16, Math.round(srcH * workScale));
+
+    // Reuse clean background removal on full sheet without cropping down to 240px!
+    var cleaned = removeBackgroundFromImage(img, {
+      tolerance: tolerance,
+      feather: true,
+      mode: bgMode,
+      maxSize: Math.max(w, h),
+      pad: 0
+    });
+    var sheetC = cleaned.imageEl;
+    var sw = sheetC.width;
+    var sh = sheetC.height;
+    var sctx = sheetC.getContext('2d');
+    var imgData = null;
+    try { imgData = sctx.getImageData(0, 0, sw, sh); } catch (e) { imgData = null; }
+    if (!imgData || !imgData.data) {
+      return [cleaned];
+    }
+
+    var data = imgData.data;
+    var total = sw * sh;
+    var fg = new Uint8Array(total);
+    for (var i = 0; i < total; i++) {
+      if (data[i * 4 + 3] > 20) fg[i] = 1;
+    }
+
+    // 2px morphological dilation to bridge fine outlines inside one sticker without merging neighbors
+    var dil = new Uint8Array(total);
+    for (var y = 0; y < sh; y++) {
+      for (var x = 0; x < sw; x++) {
+        var idx = y * sw + x;
+        if (!fg[idx]) continue;
+        for (var dy = -2; dy <= 2; dy++) {
+          var ny = y + dy;
+          if (ny < 0 || ny >= sh) continue;
+          var rowOff = ny * sw;
+          for (var dx = -2; dx <= 2; dx++) {
+            var nx = x + dx;
+            if (nx >= 0 && nx < sw) dil[rowOff + nx] = 1;
+          }
+        }
+      }
+    }
+
+    var vis = new Uint8Array(total);
+    var q = new Int32Array(total);
+    var minArea = Math.max(120, Math.round(total * 0.0025));
+    var boxes = [];
+
+    for (var p = 0; p < total; p++) {
+      if (!dil[p] || vis[p]) continue;
+      var head = 0, tail = 0;
+      vis[p] = 1;
+      q[tail++] = p;
+      var bx0 = sw, by0 = sh, bx1 = -1, by1 = -1;
+      var fgPixels = 0;
+
+      while (head < tail) {
+        var cur = q[head++];
+        var cx = cur % sw;
+        var cy = (cur - cx) / sw;
+        if (fg[cur]) {
+          fgPixels++;
+          if (cx < bx0) bx0 = cx;
+          if (cy < by0) by0 = cy;
+          if (cx > bx1) bx1 = cx;
+          if (cy > by1) by1 = cy;
+        }
+        if (cx > 0 && dil[cur - 1] && !vis[cur - 1]) { vis[cur - 1] = 1; q[tail++] = cur - 1; }
+        if (cx + 1 < sw && dil[cur + 1] && !vis[cur + 1]) { vis[cur + 1] = 1; q[tail++] = cur + 1; }
+        if (cy > 0 && dil[cur - sw] && !vis[cur - sw]) { vis[cur - sw] = 1; q[tail++] = cur - sw; }
+        if (cy + 1 < sh && dil[cur + sw] && !vis[cur + sw]) { vis[cur + sw] = 1; q[tail++] = cur + sw; }
+      }
+
+      if (fgPixels >= minArea && bx1 - bx0 >= 14 && by1 - by0 >= 14) {
+        boxes.push({ x0: bx0, y0: by0, x1: bx1, y1: by1, area: fgPixels });
+      }
+    }
+
+    if (boxes.length === 0) return [cleaned];
+
+    // Sort cleanly top-to-bottom in rows, then left-to-right
+    boxes.sort(function (a, b) {
+      var ra = Math.round(((a.y0 + a.y1) * 0.5) / Math.max(40, sh * 0.14));
+      var rb = Math.round(((b.y0 + b.y1) * 0.5) / Math.max(40, sh * 0.14));
+      if (ra !== rb) return ra - rb;
+      return a.x0 - b.x0;
+    });
+    if (boxes.length > maxStickers) boxes.length = maxStickers;
+
+    var baseName = (opts.baseName && String(opts.baseName).trim()) || '拆图贴纸';
+    var outItems = [];
+    var pad = 6;
+    for (var bi = 0; bi < boxes.length; bi++) {
+      var b = boxes[bi];
+      var cw = b.x1 - b.x0 + 1;
+      var ch = b.y1 - b.y0 + 1;
+      var fit = Math.min(1, 228 / Math.max(cw, ch));
+      var dw = Math.max(24, Math.round(cw * fit));
+      var dh = Math.max(24, Math.round(ch * fit));
+      var ow = dw + pad * 2;
+      var oh = dh + pad * 2;
+      var oc = makeCanvas(ow, oh);
+      var octx = oc.getContext('2d');
+      octx.drawImage(sheetC, b.x0, b.y0, cw, ch, pad, pad, dw, dh);
+      var url = '';
+      try { url = oc.toDataURL('image/png'); } catch (e) {}
+      try { oc.src = url; } catch (e) {}
+
+      // Preserve relative board position cleanly inside 1200x1620
+      var relX = ((b.x0 + b.x1) * 0.5) / Math.max(1, sw);
+      var relY = ((b.y0 + b.y1) * 0.5) / Math.max(1, sh);
+      var tx = Math.round(130 + relX * 940);
+      var ty = Math.round(160 + relY * 1260);
+      var numS = (bi + 1 < 10 ? '0' : '') + (bi + 1);
+      outItems.push({
+        name: baseName + ' #' + numS,
+        w: ow,
+        h: oh,
+        targetX: tx,
+        targetY: ty,
+        dataUrl: url,
+        imageEl: oc
+      });
+    }
+    return outItems;
+  }
+
+  // 2. Clean Craft Board Renderer for Custom / Imported Creator Packs (supports optional subtle scene blueprint watermark!)
+  function createCustomPackArt(title, subtitle, packRef) {
     return {
       drawBaseScene: function (ctx, W, H, surfaceType, timeMode, t, tiltX, tiltY, weather) {
         var surf = surfaceType || 'matte';
@@ -398,6 +876,22 @@
             ctx.arc(mx, my, 1.8, 0, Math.PI * 2);
             ctx.fill();
           }
+        }
+
+        // Optional subtle full-card scene watermark/blueprint (when user slices a full illustration into interlocking stickers!)
+        if (packRef && packRef.baseImageEl && packRef.baseImageRect) {
+          var br = packRef.baseImageRect;
+          ctx.save();
+          ctx.globalAlpha = surf === 'starry' ? 0.22 : 0.16;
+          try {
+            ctx.drawImage(packRef.baseImageEl, br.x, br.y, br.w, br.h);
+          } catch (e) {}
+          // Delicate printed frame border around the full illustration canvas
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = surf === 'starry' ? 'rgba(248, 218, 146, 0.42)' : 'rgba(138, 92, 56, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(br.x - 2, br.y - 2, br.w + 4, br.h + 4);
+          ctx.restore();
         }
 
         // Subtle warm paper corner brackets
@@ -579,10 +1073,38 @@
       stickers: [],
       storyChains: [],
       roamers: [],
-      art: createCustomPackArt(safeTitle, safeSub)
+      baseImageDataUrl: opts.baseImageDataUrl || '',
+      baseImageRect: opts.baseImageRect || null,
+      baseImageEl: opts.baseImageEl || null,
+      art: null
     };
+    pack.art = createCustomPackArt(safeTitle, safeSub, pack);
     repackCustomSheets(pack);
     return pack;
+  }
+
+  // Nicely center standalone stickers when a user adds 1..6 individual items (never dump #1 lonely in top-left!)
+  function rebalanceStandaloneTargets(pack) {
+    if (!pack || !Array.isArray(pack.stickers)) return;
+    var autoList = pack.stickers.filter(function (s) { return s._autoTarget; });
+    var n = autoList.length;
+    if (n === 0) return;
+    var cols = n === 1 ? 1 : (n === 2 ? 2 : (n <= 4 ? 2 : (n <= 9 ? 3 : 4)));
+    var rows = Math.ceil(n / cols);
+    var usableW = 940;
+    var usableH = 1260;
+    var stepX = usableW / Math.max(1, cols);
+    var stepY = usableH / Math.max(1, rows);
+    for (var i = 0; i < n; i++) {
+      var r = Math.floor(i / cols);
+      var c = i % cols;
+      var rowCols = (r === rows - 1 && n % cols !== 0) ? (n % cols) : cols;
+      var rowW = rowCols * stepX;
+      var startX = 600 - rowW * 0.5 + stepX * 0.5;
+      var startY = 790 - (rows * stepY) * 0.5 + stepY * 0.5;
+      autoList[i].targetX = Math.round(startX + c * stepX);
+      autoList[i].targetY = Math.round(startY + r * stepY);
+    }
   }
 
   function addStickerToCustomPack(pack, item) {
@@ -592,8 +1114,8 @@
     var sheetIdx = Math.floor(idx / STICKERS_PER_SHEET);
     ensureSheetExists(pack, sheetIdx);
 
-    var w = Math.max(24, Math.min(360, Math.round(item.w || 120)));
-    var h = Math.max(24, Math.min(360, Math.round(item.h || 120)));
+    var w = Math.max(24, Math.min(480, Math.round(item.w || 120)));
+    var h = Math.max(24, Math.min(480, Math.round(item.h || 120)));
 
     // Generate unique sticker ID
     var id = item.id || ('cst_' + (idx + 1) + '_' + Math.random().toString(36).slice(2, 6));
@@ -603,12 +1125,7 @@
       id = 'cst_' + (idx + 1) + '_' + Math.random().toString(36).slice(2, 7);
     }
 
-    // Spread default target positions neatly across board
-    var col = idx % 4;
-    var row = Math.floor(idx / 4) % 5;
-    var defTargetX = Math.max(120, Math.min(1080, 210 + col * 260));
-    var defTargetY = Math.max(150, Math.min(1440, 220 + row * 270));
-
+    var hasExplicitTarget = typeof item.targetX === 'number' && typeof item.targetY === 'number';
     var zoneId = item.zoneId || (pack.zones && pack.zones[0] ? pack.zones[0].id : 'zone_custom_main');
     var dataUrl = item.dataUrl || item.imageDataUrl || null;
 
@@ -619,8 +1136,10 @@
       zoneId: zoneId,
       w: w,
       h: h,
-      targetX: typeof item.targetX === 'number' ? item.targetX : defTargetX,
-      targetY: typeof item.targetY === 'number' ? item.targetY : defTargetY,
+      worldScale: typeof item.worldScale === 'number' && item.worldScale > 0 ? item.worldScale : 1,
+      targetX: hasExplicitTarget ? item.targetX : 600,
+      targetY: hasExplicitTarget ? item.targetY : 790,
+      _autoTarget: !hasExplicitTarget,
       zBase: typeof item.zBase === 'number' ? item.zBase : 50,
       tolRadius: typeof item.tolRadius === 'number' ? item.tolRadius : 75,
       isLarge: item.isLarge != null ? !!item.isLarge : (w >= 170 || h >= 170),
@@ -631,6 +1150,7 @@
     };
 
     pack.stickers.push(def);
+    if (!hasExplicitTarget) rebalanceStandaloneTargets(pack);
     repackCustomSheets(pack);
     pack.badge = '原创工坊 · ' + pack.stickers.length + '枚';
     return def;
@@ -680,6 +1200,7 @@
         zoneId: st.zoneId || 'zone_custom_main',
         w: st.w,
         h: st.h,
+        worldScale: st.worldScale || 1,
         targetX: st.targetX,
         targetY: st.targetY,
         trayX: st.trayX,
@@ -711,6 +1232,8 @@
       sheets: pack.sheets || [],
       storyChains: pack.storyChains || [],
       roamers: pack.roamers || [],
+      baseImageDataUrl: pack.baseImageDataUrl || '',
+      baseImageRect: pack.baseImageRect || null,
       stickers: serializedStickers
     };
     return JSON.stringify(payload);
@@ -812,8 +1335,9 @@
         name: String(raw.name || ('贴纸 #' + (i + 1))),
         sheet: typeof raw.sheet === 'number' ? raw.sheet : Math.floor(i / STICKERS_PER_SHEET),
         zoneId: raw.zoneId || defaultZoneId,
-        w: Math.max(24, Math.min(360, Math.round(raw.w || 120))),
-        h: Math.max(24, Math.min(360, Math.round(raw.h || 120))),
+        w: Math.max(24, Math.min(480, Math.round(raw.w || 120))),
+        h: Math.max(24, Math.min(480, Math.round(raw.h || 120))),
+        worldScale: typeof raw.worldScale === 'number' && raw.worldScale > 0 ? raw.worldScale : 1,
         targetX: typeof raw.targetX === 'number' ? raw.targetX : 200 + (i % 4) * 240,
         targetY: typeof raw.targetY === 'number' ? raw.targetY : 220 + (Math.floor(i / 4) % 5) * 260,
         trayX: raw.trayX,
@@ -850,9 +1374,13 @@
       sheets: Array.isArray(data.sheets) ? data.sheets.slice() : [],
       storyChains: Array.isArray(data.storyChains) ? data.storyChains : [],
       roamers: Array.isArray(data.roamers) ? data.roamers : [],
+      baseImageDataUrl: data.baseImageDataUrl || '',
+      baseImageRect: data.baseImageRect || null,
+      baseImageEl: null,
       stickers: normalizedStickers,
-      art: createCustomPackArt(title, subtitle)
+      art: null
     };
+    pack.art = createCustomPackArt(title, subtitle, pack);
 
     if (needsRepack || pack.sheets.length === 0) {
       repackCustomSheets(pack);
@@ -863,6 +1391,11 @@
         st.imageEl = imgEl;
       });
     });
+    if (pack.baseImageDataUrl) {
+      tasks.push(hydrateImageSafe(pack.baseImageDataUrl, 480, 640).then(function (imgEl) {
+        pack.baseImageEl = imgEl;
+      }));
+    }
 
     return Promise.all(tasks).then(function () {
       SP.registerPack(pack);
@@ -1007,6 +1540,11 @@
 
   SP.Creator = {
     removeBackgroundFromImage: removeBackgroundFromImage,
+    analyzeUploadedImage: analyzeUploadedImage,
+    resolveSceneGrid: resolveSceneGrid,
+    traceTilePath: traceTilePath,
+    sliceSceneIntoInterlockingStickers: sliceSceneIntoInterlockingStickers,
+    splitStickerSheetAuto: splitStickerSheetAuto,
     createCustomPack: createCustomPack,
     addStickerToCustomPack: addStickerToCustomPack,
     removeStickerFromCustomPack: removeStickerFromCustomPack,

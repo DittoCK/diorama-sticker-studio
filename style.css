@@ -2082,6 +2082,72 @@ input[type="range"] {
   flex-direction: column;
   gap: 9px;
 }
+.creator-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.creator-mode-btn {
+  appearance: none;
+  border: 1px solid rgba(245, 195, 108, 0.25);
+  background: rgba(255, 246, 232, 0.06);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 7px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.creator-mode-btn:hover {
+  background: rgba(245, 195, 108, 0.14);
+  color: var(--paper-cream);
+}
+.creator-mode-btn.active {
+  background: linear-gradient(135deg, rgba(245, 195, 108, 0.28), rgba(233, 141, 89, 0.28));
+  border-color: rgba(245, 195, 108, 0.8);
+  color: #fff8ea;
+}
+.creator-detect-tip {
+  font-size: 11.5px;
+  color: #ffe3a8;
+  background: rgba(245, 195, 108, 0.12);
+  border: 1px solid rgba(245, 195, 108, 0.32);
+  border-radius: 10px;
+  padding: 6px 10px;
+  line-height: 1.45;
+}
+.creator-mode-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.creator-inline-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.creator-check-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--text-light);
+  cursor: pointer;
+}
+.creator-check-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: #e98d59;
+  flex-shrink: 0;
+}
+.creator-list-head-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .creator-field {
   display: flex;
   flex-direction: column;

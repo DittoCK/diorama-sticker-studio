@@ -325,9 +325,24 @@
     var btnImportJson = document.getElementById('btn-creator-import-json');
     var btnExportJson = document.getElementById('btn-creator-export-json');
     var btnPlay = document.getElementById('btn-creator-play');
+    var btnClear = document.getElementById('btn-creator-clear');
     var jsonFileInput = document.getElementById('input-import-pack-file');
 
+    var modeSceneBtn = document.getElementById('creator-mode-scene');
+    var modeSheetBtn = document.getElementById('creator-mode-sheet');
+    var modeSingleBtn = document.getElementById('creator-mode-single');
+    var detectTip = document.getElementById('creator-detect-tip');
+    var sceneControls = document.getElementById('creator-scene-controls');
+    var cutoutControls = document.getElementById('creator-cutout-controls');
+    var slicePresetSelect = document.getElementById('creator-slice-preset');
+    var cutStyleSelect = document.getElementById('creator-cut-style');
+    var baseWatermarkCheck = document.getElementById('creator-base-watermark');
+
     if (!modal) return;
+
+    creatorState.importMode = 'scene'; // 'scene' | 'sheet' | 'single'
+    creatorState.analysis = null;
+    creatorState.lastSplitCount = 0;
 
     function ensureDraft() {
       if (!creatorState.draftPack && SP.Creator && SP.Creator.createCustomPack) {
@@ -337,6 +352,81 @@
         );
       }
       return creatorState.draftPack;
+    }
+
+    function setImportMode(m) {
+      creatorState.importMode = (m === 'sheet' || m === 'single') ? m : 'scene';
+      if (modeSceneBtn) modeSceneBtn.classList.toggle('active', creatorState.importMode === 'scene');
+      if (modeSheetBtn) modeSheetBtn.classList.toggle('active', creatorState.importMode === 'sheet');
+      if (modeSingleBtn) modeSingleBtn.classList.toggle('active', creatorState.importMode === 'single');
+      if (sceneControls) sceneControls.classList.toggle('hidden', creatorState.importMode !== 'scene');
+      if (cutoutControls) cutoutControls.classList.toggle('hidden', creatorState.importMode === 'scene');
+
+      var pieces = (slicePresetSelect && Number(slicePresetSelect.value)) || 12;
+      if (btnAdd) {
+        if (creatorState.importMode === 'scene') {
+          btnAdd.textContent = '🧩 一键拆解为 ' + pieces + ' 枚咬合贴纸';
+        } else if (creatorState.importMode === 'sheet') {
+          btnAdd.textContent = '✨ 自动识别并拆出全部贴纸';
+        } else {
+          btnAdd.textContent = '➕ 加入当前贴纸包';
+        }
+      }
+      if (creatorState.sourceImg) reprocessPreview();
+    }
+
+    function drawSceneSlicePreview(img) {
+      if (!previewCanvas || !img) return;
+      var ctx = previewCanvas.getContext('2d');
+      var cw = previewCanvas.width;
+      var ch = previewCanvas.height;
+      ctx.clearRect(0, 0, cw, ch);
+
+      var iw = img.naturalWidth || img.width || 200;
+      var ih = img.naturalHeight || img.height || 200;
+      var pad = 12;
+      var sc = Math.min((cw - pad * 2) / Math.max(1, iw), (ch - pad * 2) / Math.max(1, ih));
+      var dw = iw * sc;
+      var dh = ih * sc;
+      var dx = (cw - dw) * 0.5;
+      var dy = (ch - dh) * 0.5;
+
+      ctx.drawImage(img, dx, dy, dw, dh);
+
+      var pieces = (slicePresetSelect && Number(slicePresetSelect.value)) || 12;
+      var cutStyle = (cutStyleSelect && cutStyleSelect.value) || 'puzzle';
+      var grid = SP.Creator.resolveSceneGrid(pieces, iw / Math.max(1, ih));
+      var cols = grid.cols, rows = grid.rows;
+      var cellW = dw / cols, cellH = dh / rows;
+
+      ctx.save();
+      for (var r = 0; r < rows; r++) {
+        for (var c = 0; c < cols; c++) {
+          var idx = r * cols + c + 1;
+          var x0 = dx + c * cellW;
+          var y0 = dy + r * cellH;
+          SP.Creator.traceTilePath(ctx, x0, y0, cellW, cellH, r, c, rows, cols, cutStyle, 0, 0);
+          ctx.strokeStyle = 'rgba(255, 245, 210, 0.92)';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+
+          // Number badge
+          var cx = x0 + cellW * 0.5;
+          var cy = y0 + cellH * 0.5;
+          ctx.fillStyle = 'rgba(32, 22, 16, 0.78)';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffe59c';
+          ctx.font = '800 9px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(idx < 10 ? ('0' + idx) : String(idx), cx, cy + 0.5);
+        }
+      }
+      ctx.restore();
+
+      previewStatus.textContent = '🧩 整图拆解预览 · ' + cols + '×' + rows + ' = ' + (cols * rows) + ' 枚咬合贴纸';
     }
 
     function drawDieCutPreview(cut) {
@@ -354,14 +444,14 @@
       var dx = (cw - dw) * 0.5;
       var dy = (ch - dh) * 0.5;
 
-      // Simulated translucent white PET die-cut outline preview
+      // Simulated translucent clear-PET die-cut outline preview
       ctx.save();
-      ctx.shadowColor = 'rgba(255, 255, 255, 0.96)';
+      ctx.shadowColor = 'rgba(255, 255, 255, 0.92)';
       ctx.shadowBlur = 0;
       for (var a = 0; a < 12; a++) {
         var ang = (a / 12) * Math.PI * 2;
-        ctx.shadowOffsetX = Math.cos(ang) * 4.5;
-        ctx.shadowOffsetY = Math.sin(ang) * 4.5;
+        ctx.shadowOffsetX = Math.cos(ang) * 3.2;
+        ctx.shadowOffsetY = Math.sin(ang) * 3.2;
         ctx.drawImage(cut.imageEl, dx, dy, dw, dh);
       }
       ctx.restore();
@@ -375,7 +465,15 @@
     }
 
     function reprocessPreview() {
-      if (!creatorState.sourceImg || !SP.Creator || !SP.Creator.removeBackgroundFromImage) return;
+      if (!creatorState.sourceImg || !SP.Creator) return;
+      if (creatorState.importMode === 'scene') {
+        creatorState.lastCut = null;
+        drawSceneSlicePreview(creatorState.sourceImg);
+        var pieces = (slicePresetSelect && Number(slicePresetSelect.value)) || 12;
+        if (btnAdd) btnAdd.textContent = '🧩 一键拆解为 ' + pieces + ' 枚咬合贴纸';
+        return;
+      }
+
       var tol = Number(tolSlider.value) || 34;
       tolVal.textContent = String(tol);
       var cut = SP.Creator.removeBackgroundFromImage(creatorState.sourceImg, {
@@ -385,13 +483,85 @@
       });
       creatorState.lastCut = cut;
       if (cut && cut.imageEl) {
-        if (cut.imageEl.complete) {
+        if (cut.imageEl.complete !== false) {
           drawDieCutPreview(cut);
         } else {
           cut.imageEl.onload = function () { drawDieCutPreview(cut); };
         }
-        previewStatus.textContent = '✨ PET 刀切预览 · ' + Math.round(cut.w) + '×' + Math.round(cut.h) + 'px';
+        if (creatorState.importMode === 'sheet') {
+          var est = (creatorState.analysis && creatorState.analysis.islands) || 2;
+          previewStatus.textContent = '✨ 素材表预览 · 预计拆出约 ' + est + ' 枚独立贴纸';
+        } else {
+          previewStatus.textContent = '✂️ 单枚 PET 预览 · ' + Math.round(cut.w) + '×' + Math.round(cut.h) + 'px';
+        }
       }
+    }
+
+    function commitCurrentSourceToDraft(silentToast) {
+      if (!creatorState.sourceImg || !SP.Creator) return 0;
+      var draft = ensureDraft();
+      draft.title = titleInput.value.trim() || '我的专属造景包';
+      draft.subtitle = subInput.value.trim() || '创作者工坊自制 PET 贴纸集';
+      var baseName = nameInput.value.trim() || draft.title || '原创贴纸';
+
+      if (creatorState.importMode === 'scene') {
+        var pieces = (slicePresetSelect && Number(slicePresetSelect.value)) || 12;
+        var cutStyle = (cutStyleSelect && cutStyleSelect.value) || 'puzzle';
+        var wantWm = !baseWatermarkCheck || baseWatermarkCheck.checked;
+        var sliced = SP.Creator.sliceSceneIntoInterlockingStickers(creatorState.sourceImg, {
+          pieceCount: pieces,
+          cutStyle: cutStyle,
+          baseName: baseName,
+          includeWatermark: wantWm
+        });
+        // Replace draft with clean full-card interlocking diorama pack
+        draft.stickers = [];
+        draft.baseImageDataUrl = sliced.baseImageDataUrl || '';
+        draft.baseImageRect = sliced.artRect || null;
+        draft.baseImageEl = sliced.baseImageEl || null;
+        draft.subtitle = sliced.cols + '×' + sliced.rows + ' 满版咬合造景 · ' + sliced.stickers.length + ' 枚 PET 贴纸';
+        if (subInput) subInput.value = draft.subtitle;
+        for (var i = 0; i < sliced.stickers.length; i++) {
+          SP.Creator.addStickerToCustomPack(draft, sliced.stickers[i]);
+        }
+        renderDraftList();
+        if (!silentToast) {
+          showLobbyToast('🧩 已将整图拆解为 ' + sliced.stickers.length + ' 枚满版咬合贴纸，点右下角立即开贴！');
+        }
+        return sliced.stickers.length;
+      }
+
+      if (creatorState.importMode === 'sheet') {
+        var items = SP.Creator.splitStickerSheetAuto(creatorState.sourceImg, {
+          tolerance: Number(tolSlider.value) || 34,
+          mode: bgModeSelect.value || 'corners',
+          baseName: baseName
+        });
+        for (var k = 0; k < items.length; k++) {
+          SP.Creator.addStickerToCustomPack(draft, items[k]);
+        }
+        renderDraftList();
+        if (!silentToast) {
+          showLobbyToast('✨ 已从素材表自动拆出 ' + items.length + ' 枚独立 PET 贴纸！');
+        }
+        return items.length;
+      }
+
+      // Single isolated sticker mode
+      if (!creatorState.lastCut) reprocessPreview();
+      if (!creatorState.lastCut) return 0;
+      SP.Creator.addStickerToCustomPack(draft, {
+        name: nameInput.value.trim() || ('自制贴纸 #' + ((draft.stickers ? draft.stickers.length : 0) + 1)),
+        imageDataUrl: creatorState.lastCut.dataUrl,
+        imageEl: creatorState.lastCut.imageEl,
+        w: creatorState.lastCut.w,
+        h: creatorState.lastCut.h
+      });
+      renderDraftList();
+      if (!silentToast) {
+        showLobbyToast('✨ 已加入贴纸包！可继续拖入下一张或立即开玩');
+      }
+      return 1;
     }
 
     function renderDraftList() {
@@ -435,19 +605,55 @@
             var baseName = (file.name || '自定义贴纸').replace(/\.[^.]+$/, '');
             creatorState.sourceImg = img;
             nameInput.value = baseName;
-            reprocessPreview();
-            if (batchAutoAdd && creatorState.lastCut) {
-              var draft = ensureDraft();
-              SP.Creator.addStickerToCustomPack(draft, {
-                name: baseName,
-                imageDataUrl: creatorState.lastCut.dataUrl,
-                imageEl: creatorState.lastCut.imageEl,
-                w: creatorState.lastCut.w,
-                h: creatorState.lastCut.h
-              });
-              renderDraftList();
-              if (idx === arr.length - 1) {
-                showLobbyToast('✂️ 已批量抠图并加入 ' + arr.length + ' 枚 PET 贴纸！');
+            if (!batchAutoAdd && titleInput && (!titleInput.value.trim() || titleInput.value.trim() === '我的专属造景包')) {
+              titleInput.value = baseName;
+            }
+
+            if (batchAutoAdd) {
+              setImportMode('single');
+              var anMulti = SP.Creator.analyzeUploadedImage ? SP.Creator.analyzeUploadedImage(img) : null;
+              if (anMulti && anMulti.kind === 'scene' && bgModeSelect) bgModeSelect.value = 'none';
+              reprocessPreview();
+              if (creatorState.lastCut) {
+                var draft = ensureDraft();
+                SP.Creator.addStickerToCustomPack(draft, {
+                  name: baseName,
+                  imageDataUrl: creatorState.lastCut.dataUrl,
+                  imageEl: creatorState.lastCut.imageEl,
+                  w: creatorState.lastCut.w,
+                  h: creatorState.lastCut.h
+                });
+                renderDraftList();
+                if (idx === arr.length - 1) {
+                  showLobbyToast('✂️ 已批量加入 ' + arr.length + ' 枚 PET 贴纸！');
+                }
+              }
+              return;
+            }
+
+            // Single file dropped -> run Smart Image Classifier to pick the ideal workflow automatically!
+            var info = SP.Creator.analyzeUploadedImage ? SP.Creator.analyzeUploadedImage(img) : { kind: 'scene', islands: 1 };
+            creatorState.analysis = info;
+            if (info.kind === 'scene') {
+              if (bgModeSelect) bgModeSelect.value = 'none';
+              setImportMode('scene');
+              if (detectTip) {
+                detectTip.classList.remove('hidden');
+                detectTip.textContent = '✨ 智能识别为完整插画/实景图：已自动切换【整图拆解造景】，铺满整卡严丝合缝咬合（不破坏边缘）！';
+              }
+            } else if (info.kind === 'sheet') {
+              if (bgModeSelect) bgModeSelect.value = info.transparentRatio >= 0.14 ? 'none' : 'corners';
+              setImportMode('sheet');
+              if (detectTip) {
+                detectTip.classList.remove('hidden');
+                detectTip.textContent = '✨ 智能识别为多图素材表（检测到约 ' + info.islands + ' 个独立元素）：点下方按钮一键自动拆图！';
+              }
+            } else {
+              if (bgModeSelect) bgModeSelect.value = info.transparentRatio >= 0.14 ? 'none' : 'corners';
+              setImportMode('single');
+              if (detectTip) {
+                detectTip.classList.remove('hidden');
+                detectTip.textContent = '✂️ 识别为单枚独立素材：已自动优化去背，也可切到左侧【整图拆解造景】整张拆拼！';
               }
             }
           };
@@ -473,32 +679,42 @@
       fileInput.value = '';
     });
 
+    if (modeSceneBtn) modeSceneBtn.addEventListener('click', function () { setImportMode('scene'); });
+    if (modeSheetBtn) modeSheetBtn.addEventListener('click', function () { setImportMode('sheet'); });
+    if (modeSingleBtn) modeSingleBtn.addEventListener('click', function () { setImportMode('single'); });
+    if (slicePresetSelect) slicePresetSelect.addEventListener('change', reprocessPreview);
+    if (cutStyleSelect) cutStyleSelect.addEventListener('change', reprocessPreview);
+
     bgModeSelect.addEventListener('change', reprocessPreview);
     tolSlider.addEventListener('input', reprocessPreview);
 
     btnAdd.addEventListener('click', function () {
-      if (!creatorState.lastCut || !SP.Creator) {
+      if (!creatorState.sourceImg || !SP.Creator) {
         showLobbyToast('请先拖入或选择一张图片素材');
         return;
       }
-      var draft = ensureDraft();
-      draft.title = titleInput.value.trim() || '我的专属造景包';
-      draft.subtitle = subInput.value.trim() || '创作者工坊自制 PET 贴纸集';
-      SP.Creator.addStickerToCustomPack(draft, {
-        name: nameInput.value.trim() || ('自制贴纸 #' + ((draft.stickers ? draft.stickers.length : 0) + 1)),
-        imageDataUrl: creatorState.lastCut.dataUrl,
-        imageEl: creatorState.lastCut.imageEl,
-        w: creatorState.lastCut.w,
-        h: creatorState.lastCut.h
-      });
-      renderDraftList();
-      showLobbyToast('✨ 已加入贴纸包！可继续拖入下一张或立即开玩');
+      commitCurrentSourceToDraft(false);
     });
+
+    if (btnClear) {
+      btnClear.addEventListener('click', function () {
+        var draft = ensureDraft();
+        draft.stickers = [];
+        draft.baseImageDataUrl = '';
+        draft.baseImageRect = null;
+        draft.baseImageEl = null;
+        renderDraftList();
+        showLobbyToast('🧹 已清空当前贴纸包列表');
+      });
+    }
 
     btnExportJson.addEventListener('click', function () {
       var draft = ensureDraft();
+      if ((!draft || !draft.stickers || !draft.stickers.length) && creatorState.sourceImg) {
+        commitCurrentSourceToDraft(true);
+      }
       if (!draft || !draft.stickers || !draft.stickers.length) {
-        showLobbyToast('贴纸包还是空的，先添加至少 1 枚贴纸吧！');
+        showLobbyToast('贴纸包还是空的，先上传图片吧！');
         return;
       }
       draft.title = titleInput.value.trim() || '我的专属造景包';
@@ -522,8 +738,12 @@
 
     btnPlay.addEventListener('click', function () {
       var draft = ensureDraft();
+      // Zero-friction 1-click flow: if user uploaded a photo and directly clicks Play, auto-slice/add it!
+      if ((!draft || !draft.stickers || !draft.stickers.length) && creatorState.sourceImg) {
+        commitCurrentSourceToDraft(true);
+      }
       if (!draft || !draft.stickers || !draft.stickers.length) {
-        showLobbyToast('请先添加至少 1 枚贴纸再开玩哦！');
+        showLobbyToast('请先上传一张图片或导入贴纸包再开玩哦！');
         return;
       }
       draft.title = titleInput.value.trim() || '我的专属造景包';
@@ -538,8 +758,12 @@
         modal.classList.add('hidden');
         renderLobbyShelf();
         SP.loadSession({ packId: target.id, mode: 'story', forceRebuild: true });
+        // For freshly created custom packs, clear waste film on sheet 0 immediately so stickers shine right away!
+        if (SP.active && SP.active.core) {
+          SP.active.core.completeWastePeel(0, true);
+        }
         if (SP.active && SP.active.ui) {
-          SP.active.ui.showToast('🚀 自制贴纸包「' + target.title + '」已上架，开始撕贴吧！', true);
+          SP.active.ui.showToast('🚀 「' + target.title + '」（' + target.stickers.length + ' 枚贴纸）已上架，对照编号轮廓开始无缝拼贴吧！', true);
         }
       });
     });
@@ -551,6 +775,8 @@
     if (closeBtn) {
       closeBtn.addEventListener('click', function () { modal.classList.add('hidden'); });
     }
+
+    setImportMode('scene');
 
     SP.openCreatorModal = function () {
       ensureDraft();
