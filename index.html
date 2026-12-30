@@ -535,7 +535,7 @@
         <div class="modal-header">
           <div>
             <h3>✂️ 创作者 PET 贴纸工坊 &amp; 导入包</h3>
-            <p class="modal-desc">上传整张插画可一键拆解为满版咬合造景贴纸；上传素材表可自动识别多图拆分；也支持单枚精细抠图！</p>
+            <p class="modal-desc">上传插画自动保留背景生成「手绘线稿底卡」，按真实物体轮廓拆出贴纸（非拼图！）；也支持👆点选 / ✂️套索手抠！</p>
           </div>
           <button class="mini-icon-btn" data-close-modal="modal-creator">✕</button>
         </div>
@@ -551,53 +551,63 @@
               <input type="file" id="creator-file-input" accept="image/*" multiple class="hidden" />
               <div class="dropzone-icon">🖼️</div>
               <div class="dropzone-title">拖拽本地 PNG / JPG 图片到这里，或点击选择文件</div>
-              <div class="dropzone-sub">自动识别：整张插画/照片 → 一键满版拆解造景 · 多图素材表 → 自动拆分 · 单枚图 → 精细抠图</div>
+              <div class="dropzone-sub">智能识别：完整插画 → 线稿底卡 + 按轮廓拆物件 · 多图素材表 → 自动拆图 · 单枚图 → 精细抠图</div>
             </div>
 
             <!-- 3种智能导入模式切换 -->
             <div class="creator-mode-tabs" id="creator-mode-tabs" role="tablist">
-              <button type="button" class="creator-mode-btn active" id="creator-mode-scene" data-import-mode="scene">🧩 整图拆解造景</button>
+              <button type="button" class="creator-mode-btn active" id="creator-mode-scene" data-import-mode="scene">🪄 智能拆物件造景</button>
               <button type="button" class="creator-mode-btn" id="creator-mode-sheet" data-import-mode="sheet">✨ 素材表自动拆图</button>
-              <button type="button" class="creator-mode-btn" id="creator-mode-single" data-import-mode="single">✂️ 单枚贴纸抠图</button>
+              <button type="button" class="creator-mode-btn" id="creator-mode-single" data-import-mode="single">🖼️ 单枚贴纸抠图</button>
             </div>
             <div class="creator-detect-tip hidden" id="creator-detect-tip"></div>
 
             <div class="creator-preview-panel">
-              <div class="creator-preview-canvas-wrap">
-                <canvas id="creator-preview-canvas" width="260" height="260"></canvas>
-                <span class="creator-preview-status" id="creator-preview-status">等待导入素材预览刀切效果</span>
+              <div class="creator-preview-canvas-wrap" id="creator-preview-wrap">
+                <canvas id="creator-preview-canvas" width="320" height="360"></canvas>
+                <span class="creator-preview-status" id="creator-preview-status">等待导入素材预览轮廓拆件效果</span>
               </div>
 
               <div class="creator-cut-controls">
                 <label class="creator-field">
                   <span>素材 / 贴纸名称</span>
-                  <input type="text" id="creator-sticker-name" class="studio-input" placeholder="例如：秘密花园小楼" />
+                  <input type="text" id="creator-sticker-name" class="studio-input" placeholder="例如：童话秘密花园" />
                 </label>
 
-                <!-- 整图拆解造景专属参数 -->
+                <!-- 整图智能拆物件造景专属参数 -->
                 <div id="creator-scene-controls" class="creator-mode-panel">
-                  <div class="creator-inline-row">
+                  <div class="creator-tool-strip" role="group" aria-label="拆件交互方式">
+                    <button type="button" class="creator-tool-chip active" id="creator-tool-auto" title="按真实物体边缘自动拆出整套造景贴纸">🪄 一键拆件</button>
+                    <button type="button" class="creator-tool-chip" id="creator-tool-tap" title="点击左侧预览图里的任意房子/树木/道具直接抠出">👆 点选抠件</button>
+                    <button type="button" class="creator-tool-chip" id="creator-tool-lasso" title="在左侧预览图上用鼠标圈出想抠的建筑或小猫">✂️ 套索圈选</button>
+                  </div>
+
+                  <div class="creator-inline-row" id="creator-auto-options">
                     <label class="creator-field">
-                      <span>拆解块数</span>
+                      <span>物件数量</span>
                       <select id="creator-slice-preset" class="studio-select">
-                        <option value="9">9 枚（轻松 3×3）</option>
-                        <option value="12" selected>12 枚（推荐 3×4）</option>
-                        <option value="16">16 枚（精致 4×4）</option>
-                        <option value="20">20 枚（丰富 4×5）</option>
-                        <option value="24">24 枚（深度 4×6）</option>
+                        <option value="8">8 个物件（大件轻松）</option>
+                        <option value="12" selected>12 个物件（推荐）</option>
+                        <option value="16">16 个物件（精致丰富）</option>
+                        <option value="20">20 个物件（深度造景）</option>
                       </select>
                     </label>
                     <label class="creator-field">
-                      <span>刀切拼接风格</span>
+                      <span>拆分算法</span>
                       <select id="creator-cut-style" class="studio-select">
-                        <option value="puzzle" selected>🧩 咬合波浪刀切</option>
-                        <option value="grid">📐 整齐方格刀切</option>
+                        <option value="objects" selected>🪄 边缘轮廓拆物件</option>
+                        <option value="puzzle">🧩 咬合波浪切片</option>
                       </select>
                     </label>
                   </div>
+
+                  <label class="creator-check-row" id="creator-backdrop-row">
+                    <input type="checkbox" id="creator-keep-backdrop" checked />
+                    <span>天空/背景留在底卡上（只把主体建筑与物件拆成贴纸）</span>
+                  </label>
                   <label class="creator-check-row">
                     <input type="checkbox" id="creator-base-watermark" checked />
-                    <span>底卡显示淡雅原图底纹 + 编号定位轮廓（更易上手）</span>
+                    <span>物件位生成手绘线稿底图（贴上彩膜贴纸即上色！）</span>
                   </label>
                 </div>
 
@@ -621,7 +631,7 @@
                   </div>
                 </div>
 
-                <button class="tool-btn accent" id="btn-creator-add">🧩 一键拆解加入贴纸包</button>
+                <button class="tool-btn accent" id="btn-creator-add">🪄 一键智能拆出 12 枚物件贴纸</button>
               </div>
             </div>
           </div>

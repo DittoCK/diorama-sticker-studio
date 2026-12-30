@@ -337,12 +337,22 @@
     var slicePresetSelect = document.getElementById('creator-slice-preset');
     var cutStyleSelect = document.getElementById('creator-cut-style');
     var baseWatermarkCheck = document.getElementById('creator-base-watermark');
+    var keepBackdropCheck = document.getElementById('creator-keep-backdrop');
+    var backdropRow = document.getElementById('creator-backdrop-row');
+    var autoOptionsRow = document.getElementById('creator-auto-options');
+    var previewWrap = document.getElementById('creator-preview-wrap');
+    var toolAutoBtn = document.getElementById('creator-tool-auto');
+    var toolTapBtn = document.getElementById('creator-tool-tap');
+    var toolLassoBtn = document.getElementById('creator-tool-lasso');
 
     if (!modal) return;
 
     creatorState.importMode = 'scene'; // 'scene' | 'sheet' | 'single'
+    creatorState.sceneTool = 'auto';   // 'auto' | 'tap' | 'lasso'
     creatorState.analysis = null;
-    creatorState.lastSplitCount = 0;
+    creatorState.lastSegmentation = null;
+    creatorState.previewImgRect = null;
+    creatorState.lassoPoints = null;
 
     function ensureDraft() {
       if (!creatorState.draftPack && SP.Creator && SP.Creator.createCustomPack) {
@@ -354,6 +364,44 @@
       return creatorState.draftPack;
     }
 
+    function updateAddButtonLabel() {
+      if (!btnAdd) return;
+      var pieces = (slicePresetSelect && Number(slicePresetSelect.value)) || 12;
+      var algo = (cutStyleSelect && cutStyleSelect.value) || 'objects';
+      if (creatorState.importMode === 'scene') {
+        if (creatorState.sceneTool === 'tap') {
+          btnAdd.textContent = '👆 请直接点击左侧图片里的物件抠出（或点此一键拆件）';
+        } else if (creatorState.sceneTool === 'lasso') {
+          btnAdd.textContent = '✂️ 请在左侧图片上画圈抠物件（或点此一键拆件）';
+        } else if (algo === 'objects') {
+          btnAdd.textContent = '🪄 一键智能拆出 ' + pieces + ' 枚轮廓物件贴纸';
+        } else {
+          btnAdd.textContent = '🧩 一键拆解为 ' + pieces + ' 枚咬合贴纸';
+        }
+      } else if (creatorState.importMode === 'sheet') {
+        btnAdd.textContent = '✨ 自动识别并拆出全部贴纸';
+      } else {
+        btnAdd.textContent = '➕ 加入当前贴纸包';
+      }
+    }
+
+    function setSceneTool(tool) {
+      creatorState.sceneTool = (tool === 'tap' || tool === 'lasso') ? tool : 'auto';
+      if (toolAutoBtn) toolAutoBtn.classList.toggle('active', creatorState.sceneTool === 'auto');
+      if (toolTapBtn) toolTapBtn.classList.toggle('active', creatorState.sceneTool === 'tap');
+      if (toolLassoBtn) toolLassoBtn.classList.toggle('active', creatorState.sceneTool === 'lasso');
+      if (previewWrap) {
+        previewWrap.classList.toggle('interactive', creatorState.importMode === 'scene' && creatorState.sceneTool !== 'auto');
+      }
+      if (autoOptionsRow) autoOptionsRow.classList.toggle('hidden', creatorState.sceneTool !== 'auto');
+      if (backdropRow) {
+        var algo = (cutStyleSelect && cutStyleSelect.value) || 'objects';
+        backdropRow.classList.toggle('hidden', creatorState.sceneTool !== 'auto' || algo !== 'objects');
+      }
+      updateAddButtonLabel();
+      if (creatorState.sourceImg) reprocessPreview();
+    }
+
     function setImportMode(m) {
       creatorState.importMode = (m === 'sheet' || m === 'single') ? m : 'scene';
       if (modeSceneBtn) modeSceneBtn.classList.toggle('active', creatorState.importMode === 'scene');
@@ -361,18 +409,162 @@
       if (modeSingleBtn) modeSingleBtn.classList.toggle('active', creatorState.importMode === 'single');
       if (sceneControls) sceneControls.classList.toggle('hidden', creatorState.importMode !== 'scene');
       if (cutoutControls) cutoutControls.classList.toggle('hidden', creatorState.importMode === 'scene');
-
-      var pieces = (slicePresetSelect && Number(slicePresetSelect.value)) || 12;
-      if (btnAdd) {
-        if (creatorState.importMode === 'scene') {
-          btnAdd.textContent = '🧩 一键拆解为 ' + pieces + ' 枚咬合贴纸';
-        } else if (creatorState.importMode === 'sheet') {
-          btnAdd.textContent = '✨ 自动识别并拆出全部贴纸';
-        } else {
-          btnAdd.textContent = '➕ 加入当前贴纸包';
-        }
+      if (previewWrap) {
+        previewWrap.classList.toggle('interactive', creatorState.importMode === 'scene' && creatorState.sceneTool !== 'auto');
       }
+      updateAddButtonLabel();
       if (creatorState.sourceImg) reprocessPreview();
+    }
+
+    function computePreviewRect(img) {
+      var cw = previewCanvas.width;
+      var ch = previewCanvas.height;
+      var iw = (img && (img.naturalWidth || img.width)) || 200;
+      var ih = (img && (img.naturalHeight || img.height)) || 200;
+      var pad = 10;
+      var sc = Math.min((cw - pad * 2) / Math.max(1, iw), (ch - pad * 2) / Math.max(1, ih));
+      var dw = iw * sc;
+      var dh = ih * sc;
+      var dx = (cw - dw) * 0.5;
+      var dy = (ch - dh) * 0.5;
+      return { dx: dx, dy: dy, dw: dw, dh: dh, iw: iw, ih: ih };
+    }
+
+    function drawInteractiveManualPreview(img, lassoPts) {
+      if (!previewCanvas || !img) return;
+      var ctx = previewCanvas.getContext('2d');
+      ctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+      var r = computePreviewRect(img);
+      creatorState.previewImgRect = r;
+      var draft = ensureDraft();
+
+      // If user has already cut manual objects, show the live diorama base card (with extracted spots turned to sepia line-art!)
+      if (draft && draft.baseImageEl && draft.baseImageIsDiorama && draft.stickers && draft.stickers.length) {
+        ctx.drawImage(draft.baseImageEl, r.dx, r.dy, r.dw, r.dh);
+        // Highlight already-cut stickers with crisp mint outline & numbers!
+        var artRect = draft.baseImageRect || SP.Creator.computeArtRect(img, 1200, 1620);
+        for (var i = 0; i < draft.stickers.length; i++) {
+          var st = draft.stickers[i];
+          var ws = st.worldScale || 1;
+          var rx = r.dx + ((st.targetX - artRect.x) / Math.max(1, artRect.w)) * r.dw;
+          var ry = r.dy + ((st.targetY - artRect.y) / Math.max(1, artRect.h)) * r.dh;
+          var rw = ((st.w * ws) / Math.max(1, artRect.w)) * r.dw;
+          var rh = ((st.h * ws) / Math.max(1, artRect.h)) * r.dh;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(126, 224, 186, 0.9)';
+          ctx.lineWidth = 1.5;
+          if (ctx.setLineDash) ctx.setLineDash([4, 3]);
+          ctx.strokeRect(rx - rw * 0.5, ry - rh * 0.5, rw, rh);
+          ctx.restore();
+          ctx.fillStyle = 'rgba(26, 158, 108, 0.92)';
+          ctx.beginPath();
+          ctx.arc(rx, ry, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '800 9px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(i + 1 < 10 ? ('0' + (i + 1)) : String(i + 1), rx, ry + 0.5);
+        }
+      } else {
+        ctx.drawImage(img, r.dx, r.dy, r.dw, r.dh);
+      }
+
+      // Active freehand lasso path while dragging!
+      if (lassoPts && lassoPts.length >= 2) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(r.dx + lassoPts[0].x * r.dw, r.dy + lassoPts[0].y * r.dh);
+        for (var k = 1; k < lassoPts.length; k++) {
+          ctx.lineTo(r.dx + lassoPts[k].x * r.dw, r.dy + lassoPts[k].y * r.dh);
+        }
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(255, 224, 128, 0.24)';
+        ctx.fill();
+        ctx.strokeStyle = '#ffe58c';
+        ctx.lineWidth = 2.2;
+        if (ctx.setLineDash) ctx.setLineDash([5, 4]);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      previewStatus.textContent = creatorState.sceneTool === 'tap'
+        ? '👆 直接点击图片上的任意房子/花树即可抠成贴纸！'
+        : '✂️ 按住鼠标在图片上画圈，松手即可抠出该物件！';
+    }
+
+    function drawObjectSegmentationPreview(img, seg) {
+      if (!previewCanvas || !img || !seg) return;
+      var ctx = previewCanvas.getContext('2d');
+      ctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+      var r = computePreviewRect(img);
+      creatorState.previewImgRect = r;
+
+      // Show the actual Diorama Base Card (soft backdrop + hand-drawn sepia line-art) right in preview!
+      if (seg.baseImageEl) {
+        ctx.drawImage(seg.baseImageEl, r.dx, r.dy, r.dw, r.dh);
+      } else {
+        ctx.drawImage(img, r.dx, r.dy, r.dw, r.dh);
+      }
+
+      // Draw crisp organic object contour borders from segmentation labels (NO square grid!)
+      if (seg.labels && seg.maskW && seg.maskH) {
+        var mw = seg.maskW, mh = seg.maskH;
+        var edgeC = document.createElement('canvas');
+        edgeC.width = mw;
+        edgeC.height = mh;
+        var ectx = edgeC.getContext('2d');
+        var ed = ectx.createImageData(mw, mh);
+        var d = ed.data;
+        var lb = seg.labels;
+        for (var y = 0; y < mh; y++) {
+          for (var x = 0; x < mw; x++) {
+            var p = y * mw + x;
+            var v = lb[p];
+            if (v < 0) continue;
+            var isBorder =
+              (x > 0 && lb[p - 1] !== v) ||
+              (x + 1 < mw && lb[p + 1] !== v) ||
+              (y > 0 && lb[p - mw] !== v) ||
+              (y + 1 < mh && lb[p + mw] !== v);
+            var o = p * 4;
+            if (isBorder) {
+              d[o] = 255; d[o + 1] = 232; d[o + 2] = 152; d[o + 3] = 235;
+            } else {
+              // Very subtle warm hue tint per extracted object so users distinguish every contoured piece!
+              var huePick = Math.abs(v) % 5;
+              d[o] = huePick === 0 ? 255 : (huePick === 1 ? 150 : (huePick === 2 ? 255 : (huePick === 3 ? 160 : 245)));
+              d[o + 1] = huePick === 0 ? 190 : (huePick === 1 ? 225 : (huePick === 2 ? 226 : (huePick === 3 ? 210 : 175)));
+              d[o + 2] = huePick === 0 ? 130 : (huePick === 1 ? 200 : (huePick === 2 ? 140 : (huePick === 3 ? 255 : 210)));
+              d[o + 3] = 48;
+            }
+          }
+        }
+        ectx.putImageData(ed, 0, 0);
+        ctx.drawImage(edgeC, r.dx, r.dy, r.dw, r.dh);
+      }
+
+      // Draw crisp step-number pills at each real object's center!
+      var artRect = seg.artRect;
+      for (var i = 0; i < seg.stickers.length; i++) {
+        var st = seg.stickers[i];
+        var cx = r.dx + ((st.targetX - artRect.x) / Math.max(1, artRect.w)) * r.dw;
+        var cy = r.dy + ((st.targetY - artRect.y) / Math.max(1, artRect.h)) * r.dh;
+        ctx.fillStyle = 'rgba(34, 22, 16, 0.86)';
+        ctx.strokeStyle = 'rgba(255, 228, 150, 0.92)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 9.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffe9a8';
+        ctx.font = '800 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(i + 1 < 10 ? ('0' + (i + 1)) : String(i + 1), cx, cy + 0.5);
+      }
+
+      previewStatus.textContent = '🪄 轮廓智能拆件 · 共 ' + seg.stickers.length + ' 枚物件 + 手绘线稿底卡';
     }
 
     function drawSceneSlicePreview(img) {
@@ -382,35 +574,26 @@
       var ch = previewCanvas.height;
       ctx.clearRect(0, 0, cw, ch);
 
-      var iw = img.naturalWidth || img.width || 200;
-      var ih = img.naturalHeight || img.height || 200;
-      var pad = 12;
-      var sc = Math.min((cw - pad * 2) / Math.max(1, iw), (ch - pad * 2) / Math.max(1, ih));
-      var dw = iw * sc;
-      var dh = ih * sc;
-      var dx = (cw - dw) * 0.5;
-      var dy = (ch - dh) * 0.5;
-
-      ctx.drawImage(img, dx, dy, dw, dh);
+      var r = computePreviewRect(img);
+      creatorState.previewImgRect = r;
+      ctx.drawImage(img, r.dx, r.dy, r.dw, r.dh);
 
       var pieces = (slicePresetSelect && Number(slicePresetSelect.value)) || 12;
-      var cutStyle = (cutStyleSelect && cutStyleSelect.value) || 'puzzle';
-      var grid = SP.Creator.resolveSceneGrid(pieces, iw / Math.max(1, ih));
+      var grid = SP.Creator.resolveSceneGrid(pieces, r.iw / Math.max(1, r.ih));
       var cols = grid.cols, rows = grid.rows;
-      var cellW = dw / cols, cellH = dh / rows;
+      var cellW = r.dw / cols, cellH = r.dh / rows;
 
       ctx.save();
-      for (var r = 0; r < rows; r++) {
-        for (var c = 0; c < cols; c++) {
-          var idx = r * cols + c + 1;
-          var x0 = dx + c * cellW;
-          var y0 = dy + r * cellH;
-          SP.Creator.traceTilePath(ctx, x0, y0, cellW, cellH, r, c, rows, cols, cutStyle, 0, 0);
+      for (var rr = 0; rr < rows; rr++) {
+        for (var cc = 0; cc < cols; cc++) {
+          var idx = rr * cols + cc + 1;
+          var x0 = r.dx + cc * cellW;
+          var y0 = r.dy + rr * cellH;
+          SP.Creator.traceTilePath(ctx, x0, y0, cellW, cellH, rr, cc, rows, cols, 'puzzle', 0, 0);
           ctx.strokeStyle = 'rgba(255, 245, 210, 0.92)';
           ctx.lineWidth = 1.6;
           ctx.stroke();
 
-          // Number badge
           var cx = x0 + cellW * 0.5;
           var cy = y0 + cellH * 0.5;
           ctx.fillStyle = 'rgba(32, 22, 16, 0.78)';
@@ -426,7 +609,7 @@
       }
       ctx.restore();
 
-      previewStatus.textContent = '🧩 整图拆解预览 · ' + cols + '×' + rows + ' = ' + (cols * rows) + ' 枚咬合贴纸';
+      previewStatus.textContent = '🧩 咬合波浪预览 · ' + cols + '×' + rows + ' = ' + (cols * rows) + ' 枚';
     }
 
     function drawDieCutPreview(cut) {
@@ -466,11 +649,32 @@
 
     function reprocessPreview() {
       if (!creatorState.sourceImg || !SP.Creator) return;
+      updateAddButtonLabel();
+
       if (creatorState.importMode === 'scene') {
         creatorState.lastCut = null;
-        drawSceneSlicePreview(creatorState.sourceImg);
-        var pieces = (slicePresetSelect && Number(slicePresetSelect.value)) || 12;
-        if (btnAdd) btnAdd.textContent = '🧩 一键拆解为 ' + pieces + ' 枚咬合贴纸';
+        if (creatorState.sceneTool === 'tap' || creatorState.sceneTool === 'lasso') {
+          drawInteractiveManualPreview(creatorState.sourceImg, creatorState.lassoPoints);
+          return;
+        }
+        var algo = (cutStyleSelect && cutStyleSelect.value) || 'objects';
+        if (backdropRow) backdropRow.classList.toggle('hidden', algo !== 'objects');
+        if (algo === 'objects' && SP.Creator.segmentSceneIntoObjects) {
+          var count = (slicePresetSelect && Number(slicePresetSelect.value)) || 12;
+          var keepBg = !keepBackdropCheck || keepBackdropCheck.checked;
+          var lineArt = !baseWatermarkCheck || baseWatermarkCheck.checked;
+          var seg = SP.Creator.segmentSceneIntoObjects(creatorState.sourceImg, {
+            objectCount: count,
+            keepBackdrop: keepBg,
+            includeWatermark: lineArt,
+            baseName: (nameInput && nameInput.value.trim()) || '造景物件'
+          });
+          creatorState.lastSegmentation = seg;
+          drawObjectSegmentationPreview(creatorState.sourceImg, seg);
+        } else {
+          creatorState.lastSegmentation = null;
+          drawSceneSlicePreview(creatorState.sourceImg);
+        }
         return;
       }
 
@@ -492,7 +696,7 @@
           var est = (creatorState.analysis && creatorState.analysis.islands) || 2;
           previewStatus.textContent = '✨ 素材表预览 · 预计拆出约 ' + est + ' 枚独立贴纸';
         } else {
-          previewStatus.textContent = '✂️ 单枚 PET 预览 · ' + Math.round(cut.w) + '×' + Math.round(cut.h) + 'px';
+          previewStatus.textContent = '🖼️ 单枚 PET 预览 · ' + Math.round(cut.w) + '×' + Math.round(cut.h) + 'px';
         }
       }
     }
@@ -505,28 +709,54 @@
       var baseName = nameInput.value.trim() || draft.title || '原创贴纸';
 
       if (creatorState.importMode === 'scene') {
+        var algo = (cutStyleSelect && cutStyleSelect.value) || 'objects';
         var pieces = (slicePresetSelect && Number(slicePresetSelect.value)) || 12;
-        var cutStyle = (cutStyleSelect && cutStyleSelect.value) || 'puzzle';
-        var wantWm = !baseWatermarkCheck || baseWatermarkCheck.checked;
+        var wantLineArt = !baseWatermarkCheck || baseWatermarkCheck.checked;
+        var keepBg = !keepBackdropCheck || keepBackdropCheck.checked;
+
+        if (algo === 'objects' && SP.Creator.segmentSceneIntoObjects) {
+          var seg = creatorState.lastSegmentation || SP.Creator.segmentSceneIntoObjects(creatorState.sourceImg, {
+            objectCount: pieces,
+            keepBackdrop: keepBg,
+            includeWatermark: wantLineArt,
+            baseName: baseName
+          });
+          draft.stickers = [];
+          draft.baseImageDataUrl = seg.baseImageDataUrl || '';
+          draft.baseImageRect = seg.artRect || null;
+          draft.baseImageEl = seg.baseImageEl || null;
+          draft.baseImageIsDiorama = true;
+          draft.subtitle = '边缘轮廓智能造景 · ' + seg.stickers.length + ' 枚独立物件 + 手绘线稿底卡';
+          if (subInput) subInput.value = draft.subtitle;
+          for (var oi = 0; oi < seg.stickers.length; oi++) {
+            SP.Creator.addStickerToCustomPack(draft, seg.stickers[oi]);
+          }
+          renderDraftList();
+          if (!silentToast) {
+            showLobbyToast('🪄 已按真实轮廓拆出 ' + seg.stickers.length + ' 枚物件贴纸 + 手绘线稿底卡！点右下角立即开贴');
+          }
+          return seg.stickers.length;
+        }
+
         var sliced = SP.Creator.sliceSceneIntoInterlockingStickers(creatorState.sourceImg, {
           pieceCount: pieces,
-          cutStyle: cutStyle,
+          cutStyle: 'puzzle',
           baseName: baseName,
-          includeWatermark: wantWm
+          includeWatermark: wantLineArt
         });
-        // Replace draft with clean full-card interlocking diorama pack
         draft.stickers = [];
         draft.baseImageDataUrl = sliced.baseImageDataUrl || '';
         draft.baseImageRect = sliced.artRect || null;
         draft.baseImageEl = sliced.baseImageEl || null;
-        draft.subtitle = sliced.cols + '×' + sliced.rows + ' 满版咬合造景 · ' + sliced.stickers.length + ' 枚 PET 贴纸';
+        draft.baseImageIsDiorama = false;
+        draft.subtitle = sliced.cols + '×' + sliced.rows + ' 咬合切片造景 · ' + sliced.stickers.length + ' 枚 PET 贴纸';
         if (subInput) subInput.value = draft.subtitle;
         for (var i = 0; i < sliced.stickers.length; i++) {
           SP.Creator.addStickerToCustomPack(draft, sliced.stickers[i]);
         }
         renderDraftList();
         if (!silentToast) {
-          showLobbyToast('🧩 已将整图拆解为 ' + sliced.stickers.length + ' 枚满版咬合贴纸，点右下角立即开贴！');
+          showLobbyToast('🧩 已拆解为 ' + sliced.stickers.length + ' 枚咬合贴纸，点右下角立即开贴！');
         }
         return sliced.stickers.length;
       }
@@ -564,6 +794,110 @@
       return 1;
     }
 
+    function addManualCutObjectToDraft(obj, labelPrefix) {
+      if (!obj || !creatorState.sourceImg) return;
+      var draft = ensureDraft();
+      var idx = (draft.stickers ? draft.stickers.length : 0) + 1;
+      var numS = idx < 10 ? ('0' + idx) : String(idx);
+      var baseName = (nameInput && nameInput.value.trim()) || labelPrefix || '手抠物件';
+      SP.Creator.addStickerToCustomPack(draft, {
+        name: baseName + ' #' + numS,
+        w: obj.w,
+        h: obj.h,
+        worldScale: obj.worldScale,
+        targetX: obj.targetX,
+        targetY: obj.targetY,
+        zBase: 20 + idx,
+        tolRadius: obj.tolRadius,
+        isLarge: false,
+        dataUrl: obj.dataUrl,
+        imageEl: obj.imageEl
+      });
+      // Rebuild diorama base card so ONLY the manually cut objects turn into warm sepia line-art blanks!
+      if (SP.Creator.rebuildDioramaBaseCardForStickers) {
+        var lineArt = !baseWatermarkCheck || baseWatermarkCheck.checked;
+        var baseCard = SP.Creator.rebuildDioramaBaseCardForStickers(
+          creatorState.sourceImg,
+          draft.stickers,
+          obj.artRect,
+          { lineArt: lineArt }
+        );
+        draft.baseImageDataUrl = baseCard.dataUrl;
+        draft.baseImageEl = baseCard.canvas;
+        draft.baseImageRect = obj.artRect;
+        draft.baseImageIsDiorama = true;
+      }
+      draft.subtitle = '手抠造景贴纸 · ' + draft.stickers.length + ' 枚物件 + 原画线稿底卡';
+      if (subInput) subInput.value = draft.subtitle;
+      renderDraftList();
+      drawInteractiveManualPreview(creatorState.sourceImg, null);
+    }
+
+    // Interactive pointer handlers on #creator-preview-canvas for 👆 点选抠件 & ✂️ 自由套索圈选!
+    function getNormalizedPreviewPoint(e) {
+      var r = creatorState.previewImgRect;
+      if (!r || !previewCanvas) return null;
+      var rect = previewCanvas.getBoundingClientRect();
+      var cx = ((e.clientX - rect.left) / Math.max(1, rect.width)) * previewCanvas.width;
+      var cy = ((e.clientY - rect.top) / Math.max(1, rect.height)) * previewCanvas.height;
+      var nx = (cx - r.dx) / Math.max(1, r.dw);
+      var ny = (cy - r.dy) / Math.max(1, r.dh);
+      if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return null;
+      return { x: nx, y: ny };
+    }
+
+    if (previewCanvas) {
+      var lassoActiveId = null;
+      previewCanvas.addEventListener('pointerdown', function (e) {
+        if (creatorState.importMode !== 'scene' || !creatorState.sourceImg) return;
+        if (creatorState.sceneTool === 'auto') return;
+        var pt = getNormalizedPreviewPoint(e);
+        if (!pt) return;
+        e.preventDefault();
+        if (creatorState.sceneTool === 'tap') {
+          var picked = SP.Creator.extractObjectAtPoint(creatorState.sourceImg, pt.x, pt.y, { tolerance: 42 });
+          if (picked) {
+            addManualCutObjectToDraft(picked, '点选物件');
+            showLobbyToast('👆 已沿着边缘抠出 1 枚物件贴纸！可继续点选下一个，或直接开贴');
+          } else {
+            showLobbyToast('⚠️ 该点区域过小，换个物件位置试试，或切到 ✂️ 套索圈选');
+          }
+        } else if (creatorState.sceneTool === 'lasso') {
+          lassoActiveId = e.pointerId;
+          try { previewCanvas.setPointerCapture(e.pointerId); } catch (err) {}
+          creatorState.lassoPoints = [pt];
+          drawInteractiveManualPreview(creatorState.sourceImg, creatorState.lassoPoints);
+        }
+      });
+      previewCanvas.addEventListener('pointermove', function (e) {
+        if (lassoActiveId !== e.pointerId || !creatorState.lassoPoints) return;
+        var pt = getNormalizedPreviewPoint(e);
+        if (!pt) return;
+        var last = creatorState.lassoPoints[creatorState.lassoPoints.length - 1];
+        if (Math.hypot(pt.x - last.x, pt.y - last.y) >= 0.012) {
+          creatorState.lassoPoints.push(pt);
+          drawInteractiveManualPreview(creatorState.sourceImg, creatorState.lassoPoints);
+        }
+      });
+      function finishLasso(e) {
+        if (lassoActiveId !== e.pointerId) return;
+        lassoActiveId = null;
+        var pts = creatorState.lassoPoints;
+        creatorState.lassoPoints = null;
+        if (pts && pts.length >= 5) {
+          var cutObj = SP.Creator.extractObjectFromLasso(creatorState.sourceImg, pts);
+          if (cutObj) {
+            addManualCutObjectToDraft(cutObj, '圈选物件');
+            showLobbyToast('✂️ 已圈选抠出 1 枚物件贴纸！可继续圈选下一个，或直接开贴');
+            return;
+          }
+        }
+        drawInteractiveManualPreview(creatorState.sourceImg, null);
+      }
+      previewCanvas.addEventListener('pointerup', finishLasso);
+      previewCanvas.addEventListener('pointercancel', finishLasso);
+    }
+
     function renderDraftList() {
       var draft = ensureDraft();
       var list = (draft && draft.stickers) ? draft.stickers : [];
@@ -584,6 +918,17 @@
           card.querySelector('.creator-item-del').addEventListener('click', function () {
             if (SP.Creator && SP.Creator.removeStickerFromCustomPack) {
               SP.Creator.removeStickerFromCustomPack(draft, st.id);
+              if (creatorState.sourceImg && draft.baseImageIsDiorama && SP.Creator.rebuildDioramaBaseCardForStickers) {
+                var bc = SP.Creator.rebuildDioramaBaseCardForStickers(
+                  creatorState.sourceImg,
+                  draft.stickers,
+                  draft.baseImageRect,
+                  { lineArt: !baseWatermarkCheck || baseWatermarkCheck.checked }
+                );
+                draft.baseImageDataUrl = bc.dataUrl;
+                draft.baseImageEl = bc.canvas;
+                if (creatorState.sceneTool !== 'auto') drawInteractiveManualPreview(creatorState.sourceImg, null);
+              }
               renderDraftList();
             }
           });
@@ -604,6 +949,7 @@
           img.onload = function () {
             var baseName = (file.name || '自定义贴纸').replace(/\.[^.]+$/, '');
             creatorState.sourceImg = img;
+            creatorState.lastSegmentation = null;
             nameInput.value = baseName;
             if (!batchAutoAdd && titleInput && (!titleInput.value.trim() || titleInput.value.trim() === '我的专属造景包')) {
               titleInput.value = baseName;
@@ -636,24 +982,27 @@
             creatorState.analysis = info;
             if (info.kind === 'scene') {
               if (bgModeSelect) bgModeSelect.value = 'none';
+              if (cutStyleSelect) cutStyleSelect.value = 'objects';
+              creatorState.sceneTool = 'auto';
               setImportMode('scene');
+              setSceneTool('auto');
               if (detectTip) {
                 detectTip.classList.remove('hidden');
-                detectTip.textContent = '✨ 智能识别为完整插画/实景图：已自动切换【整图拆解造景】，铺满整卡严丝合缝咬合（不破坏边缘）！';
+                detectTip.textContent = '🪄 识别为完整插画：已按真实物体边缘拆件（非拼图！）+ 背景留在手绘线稿底卡；也可切👆点选或✂️套索精准手抠！';
               }
             } else if (info.kind === 'sheet') {
               if (bgModeSelect) bgModeSelect.value = info.transparentRatio >= 0.14 ? 'none' : 'corners';
               setImportMode('sheet');
               if (detectTip) {
                 detectTip.classList.remove('hidden');
-                detectTip.textContent = '✨ 智能识别为多图素材表（检测到约 ' + info.islands + ' 个独立元素）：点下方按钮一键自动拆图！';
+                detectTip.textContent = '✨ 识别为多图素材表（约 ' + info.islands + ' 个独立元素）：点下方按钮一键自动拆出全部贴纸！';
               }
             } else {
               if (bgModeSelect) bgModeSelect.value = info.transparentRatio >= 0.14 ? 'none' : 'corners';
               setImportMode('single');
               if (detectTip) {
                 detectTip.classList.remove('hidden');
-                detectTip.textContent = '✂️ 识别为单枚独立素材：已自动优化去背，也可切到左侧【整图拆解造景】整张拆拼！';
+                detectTip.textContent = '🖼️ 识别为单枚独立素材：已自动优化去背，也可切到【🪄 智能拆物件造景】按轮廓拆件！';
               }
             }
           };
@@ -682,8 +1031,13 @@
     if (modeSceneBtn) modeSceneBtn.addEventListener('click', function () { setImportMode('scene'); });
     if (modeSheetBtn) modeSheetBtn.addEventListener('click', function () { setImportMode('sheet'); });
     if (modeSingleBtn) modeSingleBtn.addEventListener('click', function () { setImportMode('single'); });
-    if (slicePresetSelect) slicePresetSelect.addEventListener('change', reprocessPreview);
-    if (cutStyleSelect) cutStyleSelect.addEventListener('change', reprocessPreview);
+    if (toolAutoBtn) toolAutoBtn.addEventListener('click', function () { setSceneTool('auto'); });
+    if (toolTapBtn) toolTapBtn.addEventListener('click', function () { setSceneTool('tap'); });
+    if (toolLassoBtn) toolLassoBtn.addEventListener('click', function () { setSceneTool('lasso'); });
+    if (slicePresetSelect) slicePresetSelect.addEventListener('change', function () { creatorState.lastSegmentation = null; reprocessPreview(); });
+    if (cutStyleSelect) cutStyleSelect.addEventListener('change', function () { creatorState.lastSegmentation = null; reprocessPreview(); });
+    if (keepBackdropCheck) keepBackdropCheck.addEventListener('change', function () { creatorState.lastSegmentation = null; reprocessPreview(); });
+    if (baseWatermarkCheck) baseWatermarkCheck.addEventListener('change', function () { creatorState.lastSegmentation = null; reprocessPreview(); });
 
     bgModeSelect.addEventListener('change', reprocessPreview);
     tolSlider.addEventListener('input', reprocessPreview);
@@ -703,7 +1057,11 @@
         draft.baseImageDataUrl = '';
         draft.baseImageRect = null;
         draft.baseImageEl = null;
+        draft.baseImageIsDiorama = false;
         renderDraftList();
+        if (creatorState.sourceImg && creatorState.sceneTool !== 'auto') {
+          drawInteractiveManualPreview(creatorState.sourceImg, null);
+        }
         showLobbyToast('🧹 已清空当前贴纸包列表');
       });
     }
@@ -738,7 +1096,7 @@
 
     btnPlay.addEventListener('click', function () {
       var draft = ensureDraft();
-      // Zero-friction 1-click flow: if user uploaded a photo and directly clicks Play, auto-slice/add it!
+      // Zero-friction 1-click flow: if user uploaded a photo and directly clicks Play, auto-extract objects!
       if ((!draft || !draft.stickers || !draft.stickers.length) && creatorState.sourceImg) {
         commitCurrentSourceToDraft(true);
       }
@@ -758,12 +1116,13 @@
         modal.classList.add('hidden');
         renderLobbyShelf();
         SP.loadSession({ packId: target.id, mode: 'story', forceRebuild: true });
-        // For freshly created custom packs, clear waste film on sheet 0 immediately so stickers shine right away!
         if (SP.active && SP.active.core) {
-          SP.active.core.completeWastePeel(0, true);
+          for (var ws = 0; ws < (target.sheets || []).length; ws++) {
+            SP.active.core.completeWastePeel(ws, true);
+          }
         }
         if (SP.active && SP.active.ui) {
-          SP.active.ui.showToast('🚀 「' + target.title + '」（' + target.stickers.length + ' 枚贴纸）已上架，对照编号轮廓开始无缝拼贴吧！', true);
+          SP.active.ui.showToast('🚀 「' + target.title + '」（' + target.stickers.length + ' 枚轮廓物件）已上架，对照手绘线稿贴上即上色！', true);
         }
       });
     });
@@ -777,6 +1136,7 @@
     }
 
     setImportMode('scene');
+    setSceneTool('auto');
 
     SP.openCreatorModal = function () {
       ensureDraft();

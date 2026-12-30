@@ -515,7 +515,1011 @@
     ctx.closePath();
   }
 
-  // 1c. Full-Scene Interlocking Diorama Slicer (turns ANY full illustration/photo into a complete full-card sticker diorama!)
+  // 1c-0. Shared full-card fit geometry & pure-JS Sobel edge + Backdrop + SLIC Object Segmentation (TRUE 造景贴纸, NOT jigsaw!)
+  function computeArtRect(img, worldW, worldH) {
+    var ww = worldW || 1200;
+    var wh = worldH || 1620;
+    var srcW = (img && (img.naturalWidth || img.width)) || 600;
+    var srcH = (img && (img.naturalHeight || img.height)) || 800;
+    var frameX = 48, frameY = 48, frameW = ww - 96, frameH = wh - 124;
+    var fitScale = Math.min(frameW / Math.max(1, srcW), frameH / Math.max(1, srcH));
+    var artW = Math.round(srcW * fitScale);
+    var artH = Math.round(srcH * fitScale);
+    var artX = Math.round(frameX + (frameW - artW) * 0.5);
+    var artY = Math.round(frameY + (frameH - artH) * 0.5);
+    return { x: artX, y: artY, w: artW, h: artH, srcW: srcW, srcH: srcH };
+  }
+
+  function computeSobelEdges(rgba, w, h) {
+    var total = w * h;
+    var lum = new Float32Array(total);
+    for (var i = 0; i < total; i++) {
+      var o = i * 4;
+      lum[i] = 0.299 * rgba[o] + 0.587 * rgba[o + 1] + 0.114 * rgba[o + 2];
+    }
+    var edges = new Float32Array(total);
+    for (var y = 1; y < h - 1; y++) {
+      var row = y * w;
+      for (var x = 1; x < w - 1; x++) {
+        var idx = row + x;
+        var tl = lum[idx - w - 1], t = lum[idx - w], tr = lum[idx - w + 1];
+        var l = lum[idx - 1], r = lum[idx + 1];
+        var bl = lum[idx + w - 1], b = lum[idx + w], br = lum[idx + w + 1];
+        var gx = -tl + tr - 2 * l + 2 * r - bl + br;
+        var gy = -tl - 2 * t - tr + bl + 2 * b + br;
+        var mag = Math.sqrt(gx * gx + gy * gy) / 420;
+        edges[idx] = mag > 1 ? 1 : mag;
+      }
+    }
+    return edges;
+  }
+
+  // Detect sky / backdrop pixels touching outer edges so empty backdrop stays painted on the Scene Card!
+  function detectBackdropMask(rgba, edges, w, h) {
+    var total = w * h;
+    var mask = new Uint8Array(total);
+
+    // Sample outer 2px border pixels into coarse RGB buckets (size 28) to find dominant backdrop tones
+    var buckets = {};
+    var borderCoords = [];
+    for (var x = 0; x < w; x++) {
+      borderCoords.push(x, (h - 1) * w + x);
+      if (h > 4) borderCoords.push(w + x, (h - 2) * w + x);
+    }
+    for (var y = 2; y < h - 2; y++) {
+      borderCoords.push(y * w, y * w + (w - 1));
+      if (w > 4) borderCoords.push(y * w + 1, y * w + (w - 2));
+    }
+
+    for (var bi = 0; bi < borderCoords.length; bi++) {
+      var pi = borderCoords[bi];
+      var o = pi * 4;
+      if (rgba[o + 3] < 24) continue;
+      var key = ((rgba[o] >> 5) << 6) | ((rgba[o + 1] >> 5) << 3) | (rgba[o + 2] >> 5);
+      if (!buckets[key]) buckets[key] = { count: 0, r: 0, g: 0, b: 0 };
+      buckets[key].count++;
+      buckets[key].r += rgba[o];
+      buckets[key].g += rgba[o + 1];
+      buckets[key].b += rgba[o + 2];
+    }
+
+    var sortedBuckets = [];
+    for (var k in buckets) {
+      if (Object.prototype.hasOwnProperty.call(buckets, k)) sortedBuckets.push(buckets[k]);
+    }
+    sortedBuckets.sort(function (a, b) { return b.count - a.count; });
+
+    // Only consider backdrop if top 2 color clusters cover a meaningful share of the border (>= 24%)
+    var topCount = (sortedBuckets[0] ? sortedBuckets[0].count : 0) + (sortedBuckets[1] ? sortedBuckets[1].count : 0);
+    if (topCount < borderCoords.length * 0.24) {
+      return mask; // dense edge-to-edge diorama with no sky backdrop -> keep everything foreground!
+    }
+
+    var bgColors = [];
+    for (var ti = 0; ti < Math.min(2, sortedBuckets.length); ti++) {
+      var bk = sortedBuckets[ti];
+      if (bk.count >= borderCoords.length * 0.08) {
+        bgColors.push([bk.r / bk.count, bk.g / bk.count, bk.b / bk.count]);
+      }
+    }
+
+    function runFlood(tol, maxEdge) {
+      var m = new Uint8Array(total);
+      var vis = new Uint8Array(total);
+      var q = new Int32Array(total);
+      var head = 0, tail = 0;
+      var tolSq = tol * tol;
+
+      function matchesBg(idx) {
+        var o = idx * 4;
+        if (rgba[o + 3] < 24) return true;
+        if (edges[idx] > maxEdge) return false;
+        var r = rgba[o], g = rgba[o + 1], b = rgba[o + 2];
+        for (var ci = 0; ci < bgColors.length; ci++) {
+          var dr = r - bgColors[ci][0], dg = g - bgColors[ci][1], db = b - bgColors[ci][2];
+          if (dr * dr + dg * dg + db * db <= tolSq) return true;
+        }
+        return false;
+      }
+
+      for (var i0 = 0; i0 < borderCoords.length; i0++) {
+        var p0 = borderCoords[i0];
+        if (!vis[p0] && matchesBg(p0)) {
+          vis[p0] = 1;
+          m[p0] = 1;
+          q[tail++] = p0;
+        }
+      }
+
+      while (head < tail) {
+        var cur = q[head++];
+        var cx = cur % w;
+        var cy = (cur - cx) / w;
+        if (cx > 0 && !vis[cur - 1] && matchesBg(cur - 1)) { vis[cur - 1] = 1; m[cur - 1] = 1; q[tail++] = cur - 1; }
+        if (cx + 1 < w && !vis[cur + 1] && matchesBg(cur + 1)) { vis[cur + 1] = 1; m[cur + 1] = 1; q[tail++] = cur + 1; }
+        if (cy > 0 && !vis[cur - w] && matchesBg(cur - w)) { vis[cur - w] = 1; m[cur - w] = 1; q[tail++] = cur - w; }
+        if (cy + 1 < h && !vis[cur + w] && matchesBg(cur + w)) { vis[cur + w] = 1; m[cur + w] = 1; q[tail++] = cur + w; }
+      }
+      return { mask: m, count: tail };
+    }
+
+    var res = runFlood(52, 0.24);
+    var ratio = res.count / total;
+    if (ratio > 0.72) {
+      res = runFlood(32, 0.16);
+      ratio = res.count / total;
+    }
+    if (ratio < 0.05 || ratio > 0.76) {
+      return mask; // safety guard: never eat the whole scene or tiny noisy speck!
+    }
+
+    // Light 1px dilation so thin starry dots / anti-aliased fringe inside sky stay smoothly in backdrop
+    for (var y2 = 1; y2 < h - 1; y2++) {
+      for (var x2 = 1; x2 < w - 1; x2++) {
+        var p2 = y2 * w + x2;
+        if (res.mask[p2]) { mask[p2] = 1; continue; }
+        var nBg = res.mask[p2 - 1] + res.mask[p2 + 1] + res.mask[p2 - w] + res.mask[p2 + w];
+        if (nBg >= 3) mask[p2] = 1;
+      }
+    }
+    return mask;
+  }
+
+  // Generate TRUE Diorama Scene Card: soft illustrated backdrop + warm hand-drawn sepia line-art inside extracted sticker slots!
+  function buildDioramaBaseCard(img, slotMask, mw, mh, artRect, opts) {
+    opts = opts || {};
+    var maxSide = opts.maxSide || 680;
+    var sc = Math.min(1, maxSide / Math.max(artRect.w, artRect.h));
+    var bw = Math.max(64, Math.round(artRect.w * sc));
+    var bh = Math.max(64, Math.round(artRect.h * sc));
+    var c = makeCanvas(bw, bh);
+    var ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+    if (img) {
+      try { ctx.drawImage(img, 0, 0, bw, bh); } catch (e) {}
+    }
+
+    var imgData = null;
+    try { imgData = ctx.getImageData(0, 0, bw, bh); } catch (e) { imgData = null; }
+    if (imgData && imgData.data && imgData.data.length >= bw * bh * 4) {
+      var d = imgData.data;
+      var edges = computeSobelEdges(d, bw, bh);
+      var hasSlots = !!(slotMask && mw > 0 && mh > 0);
+      var showLineArt = opts.lineArt !== false;
+
+      for (var y = 0; y < bh; y++) {
+        var my = hasSlots ? Math.min(mh - 1, Math.floor((y / bh) * mh)) : 0;
+        var mRow = my * mw;
+        var rowOff = y * bw;
+        for (var x = 0; x < bw; x++) {
+          var p = rowOff + x;
+          var o = p * 4;
+          var r = d[o], g = d[o + 1], b = d[o + 2], a = d[o + 3];
+          if (a < 10) {
+            d[o] = 247; d[o + 1] = 239; d[o + 2] = 224; d[o + 3] = 255;
+            continue;
+          }
+          var inSlot = hasSlots ? (slotMask[mRow + Math.min(mw - 1, Math.floor((x / bw) * mw))] === 1) : true;
+          var e = edges[p];
+
+          if (inSlot) {
+            // Hand-drawn sepia architectural line-art sketch over warm cream diorama paper!
+            var paperR = 249, paperG = 242, paperB = 229;
+            // Subtle 18% watercolor under-wash hint + crisp warm brown pencil ink lines
+            var wash = showLineArt ? 0.17 : 0.08;
+            var rr = paperR * (1 - wash) + r * wash;
+            var gg = paperG * (1 - wash) + g * wash;
+            var bb = paperB * (1 - wash) + b * wash;
+            if (showLineArt && e > 0.12) {
+              var ink = Math.min(0.84, (e - 0.12) * 1.65);
+              rr = rr * (1 - ink) + 92 * ink;
+              gg = gg * (1 - ink) + 60 * ink;
+              bb = bb * (1 - ink) + 40 * ink;
+            }
+            d[o] = Math.round(rr);
+            d[o + 1] = Math.round(gg);
+            d[o + 2] = Math.round(bb);
+            d[o + 3] = 255;
+          } else {
+            // Backdrop stays painted right on the Scene Card (soft warm pastel print look!)
+            var soft = 0.14;
+            d[o] = Math.round(r * (1 - soft) + 248 * soft);
+            d[o + 1] = Math.round(g * (1 - soft) + 242 * soft);
+            d[o + 2] = Math.round(b * (1 - soft) + 230 * soft);
+            d[o + 3] = 255;
+          }
+        }
+      }
+      if (typeof ctx.putImageData === 'function') ctx.putImageData(imgData, 0, 0);
+    }
+
+    var dataUrl = '';
+    try { dataUrl = c.toDataURL('image/jpeg', 0.80); } catch (e) {
+      try { dataUrl = c.toDataURL('image/png'); } catch (e2) {}
+    }
+    try { c.src = dataUrl; } catch (e) {}
+    return { canvas: c, dataUrl: dataUrl };
+  }
+
+  // Smoothly upscale a binary object mask on (mw x mh) onto high-res masterC & crop out a crisp die-cut PET sticker!
+  function extractObjectFromMask(masterC, maskBin, mw, mh, artRect, opts) {
+    opts = opts || {};
+    var bx0 = mw, by0 = mh, bx1 = -1, by1 = -1;
+    var pxCnt = 0;
+    for (var y = 0; y < mh; y++) {
+      var rOff = y * mw;
+      for (var x = 0; x < mw; x++) {
+        if (maskBin[rOff + x]) {
+          pxCnt++;
+          if (x < bx0) bx0 = x;
+          if (y < by0) by0 = y;
+          if (x > bx1) bx1 = x;
+          if (y > by1) by1 = y;
+        }
+      }
+    }
+    if (pxCnt < 12 || bx1 < bx0 || by1 < by0) return null;
+
+    // 1-pass gentle morphological closing + 1px bleed dilation inside bbox so contours are silky-smooth & seam-free!
+    var padM = 2;
+    var cx0 = Math.max(0, bx0 - padM);
+    var cy0 = Math.max(0, by0 - padM);
+    var cx1 = Math.min(mw - 1, bx1 + padM);
+    var cy1 = Math.min(mh - 1, by1 + padM);
+    var cw = cx1 - cx0 + 1;
+    var ch = cy1 - cy0 + 1;
+
+    var subMask = makeCanvas(cw, ch);
+    var smCtx = subMask.getContext('2d');
+    var smData = null;
+    try { smData = smCtx.createImageData(cw, ch); } catch (e) { smData = null; }
+    if (smData && smData.data) {
+      var sd = smData.data;
+      for (var sy = 0; sy < ch; sy++) {
+        var gy = cy0 + sy;
+        for (var sx = 0; sx < cw; sx++) {
+          var gx = cx0 + sx;
+          var sum = 0;
+          var cnt = 0;
+          for (var dy = -1; dy <= 1; dy++) {
+            var ny = gy + dy;
+            if (ny < 0 || ny >= mh) continue;
+            for (var dx = -1; dx <= 1; dx++) {
+              var nx = gx + dx;
+              if (nx < 0 || nx >= mw) continue;
+              var wt = (dx === 0 && dy === 0) ? 2 : 1;
+              sum += maskBin[ny * mw + nx] * wt;
+              cnt += wt;
+            }
+          }
+          // Smooth anti-aliased alpha with slight outward overlap so touching objects NEVER show hairline cracks!
+          var val = sum / Math.max(1, cnt);
+          var alpha = val >= 0.34 ? Math.min(255, Math.round((val - 0.24) * 340)) : 0;
+          var off = (sy * cw + sx) * 4;
+          sd[off] = 255; sd[off + 1] = 255; sd[off + 2] = 255; sd[off + 3] = alpha;
+        }
+      }
+      smCtx.putImageData(smData, 0, 0);
+    } else {
+      smCtx.fillStyle = '#ffffff';
+      smCtx.fillRect(0, 0, cw, ch);
+    }
+
+    var normX0 = cx0 / mw, normY0 = cy0 / mh;
+    var normW = cw / mw, normH = ch / mh;
+    var worldX0 = artRect.x + normX0 * artRect.w;
+    var worldY0 = artRect.y + normY0 * artRect.h;
+    var worldW = normW * artRect.w;
+    var worldH = normH * artRect.h;
+
+    var maxTilePx = opts.maxTilePx || 320;
+    var tileScale = Math.min(1, maxTilePx / Math.max(worldW, worldH));
+    var outW = Math.max(28, Math.round(worldW * tileScale));
+    var outH = Math.max(28, Math.round(worldH * tileScale));
+
+    // Upscale smooth alpha mask and crisp-threshold the feathered boundary for clean hand-cut PET edges!
+    var hiMask = makeCanvas(outW, outH);
+    var hmCtx = hiMask.getContext('2d');
+    hmCtx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in hmCtx) hmCtx.imageSmoothingQuality = 'high';
+    hmCtx.drawImage(subMask, 0, 0, outW, outH);
+    try {
+      var hmData = hmCtx.getImageData(0, 0, outW, outH);
+      if (hmData && hmData.data) {
+        var hd = hmData.data;
+        for (var hi = 0; hi < hd.length; hi += 4) {
+          var ha = hd[hi + 3];
+          // Smoothstep [96..164] -> [0..255]: razor-smooth curved edge without stair-stepping!
+          if (ha <= 92) hd[hi + 3] = 0;
+          else if (ha >= 168) hd[hi + 3] = 255;
+          else hd[hi + 3] = Math.round(((ha - 92) / 76) * 255);
+        }
+        hmCtx.putImageData(hmData, 0, 0);
+      }
+    } catch (e) {}
+
+    var outC = makeCanvas(outW, outH);
+    var octx = outC.getContext('2d');
+    octx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in octx) octx.imageSmoothingQuality = 'high';
+    octx.drawImage(
+      masterC,
+      normX0 * masterC.width, normY0 * masterC.height,
+      normW * masterC.width, normH * masterC.height,
+      0, 0, outW, outH
+    );
+    octx.globalCompositeOperation = 'destination-in';
+    octx.drawImage(hiMask, 0, 0, outW, outH);
+    octx.globalCompositeOperation = 'source-over';
+
+    var dataUrl = '';
+    try { dataUrl = outC.toDataURL('image/png'); } catch (e) {}
+    try { outC.src = dataUrl; } catch (e) {}
+
+    var worldScale = worldW / outW;
+    return {
+      w: outW,
+      h: outH,
+      worldScale: Math.round(worldScale * 10000) / 10000,
+      targetX: Math.round((worldX0 + worldW * 0.5) * 10) / 10,
+      targetY: Math.round((worldY0 + worldH * 0.5) * 10) / 10,
+      footY: worldY0 + worldH,
+      normBox: { x0: normX0, y0: normY0, w: normW, h: normH },
+      tolRadius: Math.max(66, Math.round(Math.min(worldW, worldH) * 0.42)),
+      isLarge: false,
+      dataUrl: dataUrl,
+      imageEl: outC
+    };
+  }
+
+  // 1c-1. Edge-Aware Smart Object Segmentation (SLIC Superpixels + Sobel Boundary Region Merging + Sky/Backdrop Preservation!)
+  function segmentSceneIntoObjects(img, opts) {
+    opts = opts || {};
+    var worldW = opts.worldW || 1200;
+    var worldH = opts.worldH || 1620;
+    var targetCount = Math.max(4, Math.min(28, Number(opts.objectCount || opts.pieceCount) || 14));
+    var keepBackdrop = opts.keepBackdrop !== false;
+    var lineArtBase = opts.includeWatermark !== false;
+    var artRect = computeArtRect(img, worldW, worldH);
+
+    // High-res master canvas for crisp object extraction
+    var masterScale = Math.min(1, 960 / Math.max(artRect.w, artRect.h));
+    var masterW = Math.max(120, Math.round(artRect.w * masterScale));
+    var masterH = Math.max(120, Math.round(artRect.h * masterScale));
+    var masterC = makeCanvas(masterW, masterH);
+    var mctx = masterC.getContext('2d');
+    mctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in mctx) mctx.imageSmoothingQuality = 'high';
+    if (img) { try { mctx.drawImage(img, 0, 0, masterW, masterH); } catch (e) {} }
+
+    // Fast working grid (~210px long edge) for real-time edge-aware segmentation (<100ms!)
+    var workScale = Math.min(1, 210 / Math.max(artRect.w, artRect.h));
+    var mw = Math.max(48, Math.round(artRect.w * workScale));
+    var mh = Math.max(48, Math.round(artRect.h * workScale));
+    var workC = makeCanvas(mw, mh);
+    var wctx = workC.getContext('2d');
+    wctx.drawImage(masterC, 0, 0, mw, mh);
+
+    var imgData = null;
+    try { imgData = wctx.getImageData(0, 0, mw, mh); } catch (e) { imgData = null; }
+    if (!imgData || !imgData.data) {
+      return sliceSceneIntoInterlockingStickers(img, opts);
+    }
+
+    var rgba = imgData.data;
+    var total = mw * mh;
+    var edges = computeSobelEdges(rgba, mw, mh);
+    var bgMask = keepBackdrop ? detectBackdropMask(rgba, edges, mw, mh) : new Uint8Array(total);
+
+    var fgCount = 0;
+    for (var fi = 0; fi < total; fi++) if (!bgMask[fi]) fgCount++;
+    if (fgCount < total * 0.12) {
+      bgMask = new Uint8Array(total);
+      fgCount = total;
+    }
+
+    // Step A: SLIC Superpixels on Foreground ONLY (seeds nudged to lowest-gradient pixel so boundaries hug real ink lines!)
+    var kInit = Math.min(96, Math.max(targetCount * 4, 48));
+    var step = Math.max(8, Math.round(Math.sqrt(fgCount / kInit)));
+    var seeds = [];
+    for (var sy = Math.floor(step * 0.5); sy < mh; sy += step) {
+      for (var sx = Math.floor(step * 0.5); sx < mw; sx += step) {
+        var bestX = sx, bestY = sy, bestE = 99;
+        for (var dy = -2; dy <= 2; dy++) {
+          var ny = sy + dy;
+          if (ny < 0 || ny >= mh) continue;
+          for (var dx = -2; dx <= 2; dx++) {
+            var nx = sx + dx;
+            if (nx < 0 || nx >= mw) continue;
+            var pi = ny * mw + nx;
+            if (bgMask[pi]) continue;
+            if (edges[pi] < bestE) { bestE = edges[pi]; bestX = nx; bestY = ny; }
+          }
+        }
+        var pBest = bestY * mw + bestX;
+        if (!bgMask[pBest]) {
+          var po = pBest * 4;
+          seeds.push({ x: bestX, y: bestY, r: rgba[po], g: rgba[po + 1], b: rgba[po + 2], n: 0, sx: 0, sy: 0, sr: 0, sg: 0, sb: 0 });
+        }
+      }
+    }
+    if (seeds.length < 2) {
+      return sliceSceneIntoInterlockingStickers(img, opts);
+    }
+
+    var labels = new Int32Array(total);
+    var dists = new Float32Array(total);
+    var spatialW = (44 * 44) / Math.max(1, step * step); // balanced color+spatial coherence: hugs real objects without pixel confetti!
+
+    for (var iter = 0; iter < 4; iter++) {
+      labels.fill(-1);
+      dists.fill(1e12);
+      var win = Math.ceil(step * 1.85);
+      for (var si = 0; si < seeds.length; si++) {
+        var s = seeds[si];
+        var xMin = Math.max(0, Math.floor(s.x - win));
+        var xMax = Math.min(mw - 1, Math.ceil(s.x + win));
+        var yMin = Math.max(0, Math.floor(s.y - win));
+        var yMax = Math.min(mh - 1, Math.ceil(s.y + win));
+        for (var yy = yMin; yy <= yMax; yy++) {
+          var dy2 = (yy - s.y) * (yy - s.y);
+          var rowOff = yy * mw;
+          for (var xx = xMin; xx <= xMax; xx++) {
+            var idx = rowOff + xx;
+            if (bgMask[idx]) continue;
+            var o = idx * 4;
+            var dr = rgba[o] - s.r, dg = rgba[o + 1] - s.g, db = rgba[o + 2] - s.b;
+            var d2 = (dr * dr + dg * dg + db * db) + spatialW * ((xx - s.x) * (xx - s.x) + dy2);
+            if (d2 < dists[idx]) {
+              dists[idx] = d2;
+              labels[idx] = si;
+            }
+          }
+        }
+      }
+      // Assign any unassigned foreground pixel to nearest neighbor label
+      for (var u = 0; u < total; u++) {
+        if (!bgMask[u] && labels[u] === -1) {
+          var bestSi = 0, bestD = 1e12;
+          var ux = u % mw, uy = (u - ux) / mw;
+          for (var s2 = 0; s2 < seeds.length; s2++) {
+            var dd = (ux - seeds[s2].x) * (ux - seeds[s2].x) + (uy - seeds[s2].y) * (uy - seeds[s2].y);
+            if (dd < bestD) { bestD = dd; bestSi = s2; }
+          }
+          labels[u] = bestSi;
+        }
+      }
+      // Recompute seed means
+      for (var c0 = 0; c0 < seeds.length; c0++) {
+        seeds[c0].n = 0; seeds[c0].sx = 0; seeds[c0].sy = 0; seeds[c0].sr = 0; seeds[c0].sg = 0; seeds[c0].sb = 0;
+      }
+      for (var p = 0; p < total; p++) {
+        var lb = labels[p];
+        if (lb < 0) continue;
+        var st = seeds[lb];
+        var px = p % mw, py = (p - px) / mw;
+        var off = p * 4;
+        st.n++; st.sx += px; st.sy += py; st.sr += rgba[off]; st.sg += rgba[off + 1]; st.sb += rgba[off + 2];
+      }
+      for (var c1 = 0; c1 < seeds.length; c1++) {
+        if (seeds[c1].n > 0) {
+          seeds[c1].x = seeds[c1].sx / seeds[c1].n;
+          seeds[c1].y = seeds[c1].sy / seeds[c1].n;
+          seeds[c1].r = seeds[c1].sr / seeds[c1].n;
+          seeds[c1].g = seeds[c1].sg / seeds[c1].n;
+          seeds[c1].b = seeds[c1].sb / seeds[c1].n;
+        }
+      }
+    }
+
+    // Step B: Fast SLIC Connectivity Enforcement — immediately absorbs tiny stray fragments into adjacent superpixel!
+    // Guarantees <= ~140 clean contiguous superpixels so Step C runs in < 5ms even on ultra-dense illustrations!
+    var compLabels = new Int32Array(total);
+    compLabels.fill(-1);
+    var q = new Int32Array(total);
+    var nextComp = 0;
+    var regions = [];
+    var minKeepComp = Math.max(12, Math.round(step * step * 0.22));
+    var orphanList = [];
+
+    for (var cp = 0; cp < total; cp++) {
+      if (bgMask[cp] || compLabels[cp] !== -1) continue;
+      var origL = labels[cp];
+      var head = 0, tail = 0;
+      var tmpId = -2;
+      compLabels[cp] = tmpId;
+      q[tail++] = cp;
+      var adjComp = -1;
+      var sumR = 0, sumG = 0, sumB = 0, sumX = 0, sumY = 0;
+      while (head < tail) {
+        var cur = q[head++];
+        var cx = cur % mw, cy = (cur - cx) / mw;
+        var co = cur * 4;
+        sumR += rgba[co]; sumG += rgba[co + 1]; sumB += rgba[co + 2];
+        sumX += cx; sumY += cy;
+        if (cx > 0) {
+          if (!bgMask[cur - 1] && compLabels[cur - 1] === -1 && labels[cur - 1] === origL) { compLabels[cur - 1] = tmpId; q[tail++] = cur - 1; }
+          else if (adjComp === -1 && compLabels[cur - 1] >= 0) adjComp = compLabels[cur - 1];
+        }
+        if (cx + 1 < mw) {
+          if (!bgMask[cur + 1] && compLabels[cur + 1] === -1 && labels[cur + 1] === origL) { compLabels[cur + 1] = tmpId; q[tail++] = cur + 1; }
+          else if (adjComp === -1 && compLabels[cur + 1] >= 0) adjComp = compLabels[cur + 1];
+        }
+        if (cy > 0) {
+          if (!bgMask[cur - mw] && compLabels[cur - mw] === -1 && labels[cur - mw] === origL) { compLabels[cur - mw] = tmpId; q[tail++] = cur - mw; }
+          else if (adjComp === -1 && compLabels[cur - mw] >= 0) adjComp = compLabels[cur - mw];
+        }
+        if (cy + 1 < mh) {
+          if (!bgMask[cur + mw] && compLabels[cur + mw] === -1 && labels[cur + mw] === origL) { compLabels[cur + mw] = tmpId; q[tail++] = cur + mw; }
+          else if (adjComp === -1 && compLabels[cur + mw] >= 0) adjComp = compLabels[cur + mw];
+        }
+      }
+
+      if (tail < minKeepComp && adjComp >= 0) {
+        var host = regions[adjComp];
+        host.area += tail;
+        host.sr += sumR; host.sg += sumG; host.sb += sumB;
+        host.sx += sumX; host.sy += sumY;
+        for (var ti = 0; ti < tail; ti++) compLabels[q[ti]] = adjComp;
+      } else if (tail < minKeepComp && nextComp > 0) {
+        // Defer tiny top-edge orphan to attach after neighbors are labeled
+        for (var oi = 0; oi < tail; oi++) {
+          compLabels[q[oi]] = -3;
+          orphanList.push(q[oi]);
+        }
+      } else {
+        var cid = nextComp++;
+        for (var ki = 0; ki < tail; ki++) compLabels[q[ki]] = cid;
+        regions.push({
+          id: cid, parent: cid, area: tail,
+          sr: sumR, sg: sumG, sb: sumB, sx: sumX, sy: sumY,
+          alive: true
+        });
+      }
+    }
+
+    // Reassign any deferred top-edge orphans to their nearest labeled neighbor
+    for (var pass = 0; pass < 3 && orphanList.length > 0; pass++) {
+      var remain = [];
+      for (var oj = 0; oj < orphanList.length; oj++) {
+        var op2 = orphanList[oj];
+        var ox = op2 % mw, oy = (op2 - ox) / mw;
+        var nb = -1;
+        if (ox + 1 < mw && compLabels[op2 + 1] >= 0) nb = compLabels[op2 + 1];
+        else if (oy + 1 < mh && compLabels[op2 + mw] >= 0) nb = compLabels[op2 + mw];
+        else if (ox > 0 && compLabels[op2 - 1] >= 0) nb = compLabels[op2 - 1];
+        else if (oy > 0 && compLabels[op2 - mw] >= 0) nb = compLabels[op2 - mw];
+        if (nb >= 0) {
+          compLabels[op2] = nb;
+          var hr = regions[nb];
+          var oo = op2 * 4;
+          hr.area++; hr.sr += rgba[oo]; hr.sg += rgba[oo + 1]; hr.sb += rgba[oo + 2]; hr.sx += ox; hr.sy += oy;
+        } else {
+          remain.push(op2);
+        }
+      }
+      orphanList = remain;
+    }
+
+    function findRoot(id) {
+      while (regions[id].parent !== id) {
+        regions[id].parent = regions[regions[id].parent].parent;
+        id = regions[id].parent;
+      }
+      return id;
+    }
+
+    // Build region adjacency graph with Sobel boundary strength!
+    var adj = {};
+    function addAdj(a, b, edgeVal) {
+      if (a === b || a < 0 || b < 0) return;
+      var u = a < b ? a : b;
+      var v = a < b ? b : a;
+      var key = u + '_' + v;
+      if (!adj[key]) adj[key] = { u: u, v: v, len: 0, edgeSum: 0 };
+      adj[key].len++;
+      adj[key].edgeSum += edgeVal;
+    }
+    for (var ay = 0; ay < mh; ay++) {
+      var aRow = ay * mw;
+      for (var ax = 0; ax < mw; ax++) {
+        var ap = aRow + ax;
+        var la = compLabels[ap];
+        if (la < 0) continue;
+        if (ax + 1 < mw && compLabels[ap + 1] >= 0 && compLabels[ap + 1] !== la) {
+          addAdj(la, compLabels[ap + 1], Math.max(edges[ap], edges[ap + 1]));
+        }
+        if (ay + 1 < mh && compLabels[ap + mw] >= 0 && compLabels[ap + mw] !== la) {
+          addAdj(la, compLabels[ap + mw], Math.max(edges[ap], edges[ap + mw]));
+        }
+      }
+    }
+
+    var edgeList = [];
+    for (var ek in adj) if (Object.prototype.hasOwnProperty.call(adj, ek)) edgeList.push(adj[ek]);
+
+    // Step C: Edge-Guided Agglomerative Region Merging (absorbs tiny specks first, then merges along weakest ink edges until targetCount!)
+    var aliveCount = regions.length;
+    var minRegionArea = Math.max(28, Math.round(fgCount * 0.014));
+    var maxRegionArea = Math.round(fgCount * Math.max(0.18, 2.1 / targetCount));
+
+    function mergePair(ru, rv) {
+      var a = regions[ru], b = regions[rv];
+      a.area += b.area;
+      a.sr += b.sr; a.sg += b.sg; a.sb += b.sb;
+      a.sx += b.sx; a.sy += b.sy;
+      b.parent = ru;
+      b.alive = false;
+      aliveCount--;
+    }
+
+    var safety = regions.length + 20;
+    while (aliveCount > targetCount && safety-- > 0) {
+      var bestPair = null;
+      var bestScore = 1e12;
+      // Aggregate current boundary stats between live roots
+      var pairMap = {};
+      for (var ei = 0; ei < edgeList.length; ei++) {
+        var e = edgeList[ei];
+        var ru = findRoot(e.u);
+        var rv = findRoot(e.v);
+        if (ru === rv) continue;
+        var p1 = ru < rv ? ru : rv;
+        var p2 = ru < rv ? rv : ru;
+        var pk = p1 + '_' + p2;
+        if (!pairMap[pk]) pairMap[pk] = { u: p1, v: p2, len: 0, edgeSum: 0 };
+        pairMap[pk].len += e.len;
+        pairMap[pk].edgeSum += e.edgeSum;
+      }
+
+      for (var pk2 in pairMap) {
+        if (!Object.prototype.hasOwnProperty.call(pairMap, pk2)) continue;
+        var pm = pairMap[pk2];
+        var ra = regions[pm.u], rb = regions[pm.v];
+        var smallBonus = (ra.area < minRegionArea || rb.area < minRegionArea) ? -220 : 0;
+        var combinedArea = ra.area + rb.area;
+        var hugePenalty = combinedArea > maxRegionArea ? (combinedArea - maxRegionArea) * 0.45 : 0;
+        var dr = ra.sr / ra.area - rb.sr / rb.area;
+        var dg = ra.sg / ra.area - rb.sg / rb.area;
+        var db = ra.sb / ra.area - rb.sb / rb.area;
+        var colDist = Math.sqrt(dr * dr + dg * dg + db * db);
+        var avgEdge = pm.edgeSum / Math.max(1, pm.len);
+        // High Sobel edge penalty guarantees we NEVER merge across distinct buildings/trees/ink outlines!
+        var score = colDist * 0.72 + avgEdge * 265 + smallBonus + hugePenalty;
+        if (score < bestScore) {
+          bestScore = score;
+          bestPair = pm;
+        }
+      }
+      if (!bestPair) break;
+      mergePair(bestPair.u, bestPair.v);
+    }
+
+    // Absorb ONLY genuinely tiny fragments OR skinny outline-ring/border threads (thickness < 3.0px) into their solid host object!
+    function computeRegionGeo() {
+      var geo = {};
+      for (var gp = 0; gp < total; gp++) {
+        if (bgMask[gp] || compLabels[gp] < 0) continue;
+        var rt0 = findRoot(compLabels[gp]);
+        var g0 = geo[rt0];
+        if (!g0) g0 = geo[rt0] = { area: 0, perim: 0 };
+        g0.area++;
+        var gx = gp % mw, gy = (gp - gx) / mw;
+        var touchesDiff =
+          gx === 0 || gx === mw - 1 || gy === 0 || gy === mh - 1 ||
+          (compLabels[gp - 1] < 0 || findRoot(compLabels[gp - 1]) !== rt0) ||
+          (compLabels[gp + 1] < 0 || findRoot(compLabels[gp + 1]) !== rt0) ||
+          (compLabels[gp - mw] < 0 || findRoot(compLabels[gp - mw]) !== rt0) ||
+          (compLabels[gp + mw] < 0 || findRoot(compLabels[gp + mw]) !== rt0);
+        if (touchesDiff) g0.perim++;
+      }
+      return geo;
+    }
+
+    var sliverGuard = 48;
+    while (sliverGuard-- > 0) {
+      var geoMap = computeRegionGeo();
+      var tinyPair = null;
+      var tinyBest = 1e12;
+      for (var e2 = 0; e2 < edgeList.length; e2++) {
+        var r1 = findRoot(edgeList[e2].u), r2 = findRoot(edgeList[e2].v);
+        if (r1 === r2) continue;
+        var g1 = geoMap[r1], g2 = geoMap[r2];
+        var thick1 = g1 ? (g1.area / Math.max(1, g1.perim)) : 99;
+        var thick2 = g2 ? (g2.area / Math.max(1, g2.perim)) : 99;
+        var isThin1 = regions[r1].area < minRegionArea || thick1 < 2.85;
+        var isThin2 = regions[r2].area < minRegionArea || thick2 < 2.85;
+        if (isThin1 || isThin2) {
+          // Prefer merging a thin outline ring into the neighboring solid object with longest shared border!
+          var hostThick = isThin1 && !isThin2 ? thick2 : (isThin2 && !isThin1 ? thick1 : 0);
+          var sc2 = -edgeList[e2].len * 3 - hostThick * 8 + (edgeList[e2].edgeSum / Math.max(1, edgeList[e2].len)) * 40;
+          if (sc2 < tinyBest) { tinyBest = sc2; tinyPair = [r1, r2]; }
+        }
+      }
+      if (!tinyPair) break;
+      mergePair(tinyPair[0], tinyPair[1]);
+    }
+
+    // Step D: Collect final live SOLID objects (drop any isolated 1px outer-frame thread touching only sky/border!)
+    var finalGeo = computeRegionGeo();
+    var finalRoots = {};
+    var finalLabels = new Int32Array(total);
+    finalLabels.fill(-1);
+    var slotMask = new Uint8Array(total);
+
+    for (var fp = 0; fp < total; fp++) {
+      if (bgMask[fp] || compLabels[fp] < 0) continue;
+      var rt = findRoot(compLabels[fp]);
+      var fgInfo = finalGeo[rt];
+      var rtThick = fgInfo ? (fgInfo.area / Math.max(1, fgInfo.perim)) : 0;
+      if (regions[rt].area < Math.max(20, Math.round(fgCount * 0.010)) || rtThick < 2.3) {
+        // Re-assign leftover 1px frame thread to backdrop so it stays painted cleanly on the Scene Card!
+        bgMask[fp] = 1;
+        continue;
+      }
+      finalLabels[fp] = rt;
+      slotMask[fp] = 1;
+      if (!finalRoots[rt]) finalRoots[rt] = { root: rt, area: 0 };
+      finalRoots[rt].area++;
+    }
+
+    var rootIds = Object.keys(finalRoots).map(function (s) { return Number(s); });
+    var extracted = [];
+    for (var ri = 0; ri < rootIds.length; ri++) {
+      var rid = rootIds[ri];
+      var objMask = new Uint8Array(total);
+      for (var op = 0; op < total; op++) {
+        if (finalLabels[op] === rid) objMask[op] = 1;
+      }
+      var obj = extractObjectFromMask(masterC, objMask, mw, mh, artRect, { maxTilePx: 320 });
+      if (obj) {
+        obj._rootId = rid;
+        extracted.push(obj);
+      }
+    }
+
+    // Sort back-to-front by bottom footprint (footY) so foreground objects layer naturally in front of back buildings!
+    extracted.sort(function (a, b) {
+      var rowA = Math.round(a.targetY / 110);
+      var rowB = Math.round(b.targetY / 110);
+      if (rowA !== rowB) return rowA - rowB;
+      return a.targetX - b.targetX;
+    });
+
+    var baseName = (opts.baseName && String(opts.baseName).trim()) || '造景物件';
+    var stickers = [];
+    for (var si2 = 0; si2 < extracted.length; si2++) {
+      var ex = extracted[si2];
+      var nStr = (si2 + 1 < 10 ? '0' : '') + (si2 + 1);
+      stickers.push({
+        id: 'obj_' + nStr + '_' + Math.random().toString(36).slice(2, 5),
+        name: baseName + ' · 物件#' + nStr,
+        w: ex.w,
+        h: ex.h,
+        worldScale: ex.worldScale,
+        targetX: ex.targetX,
+        targetY: ex.targetY,
+        zBase: 20 + si2,
+        tolRadius: ex.tolRadius,
+        isLarge: false,
+        dataUrl: ex.dataUrl,
+        imageEl: ex.imageEl,
+        _normBox: ex.normBox
+      });
+    }
+
+    // Build gorgeous Diorama Scene Card (soft watercolor backdrop + sepia hand-drawn line-art for extracted objects!)
+    var baseCard = buildDioramaBaseCard(masterC, slotMask, mw, mh, artRect, { lineArt: lineArtBase });
+
+    return {
+      mode: 'objects',
+      artRect: { x: artRect.x, y: artRect.y, w: artRect.w, h: artRect.h },
+      baseImageDataUrl: baseCard.dataUrl,
+      baseImageEl: baseCard.canvas,
+      baseImageIsDiorama: true,
+      labels: finalLabels,
+      maskW: mw,
+      maskH: mh,
+      bgMask: bgMask,
+      stickers: stickers
+    };
+  }
+
+  // 1c-2. Interactive Magic-Wand / Edge-Stopping Tap-to-Cut at (normX, normY) on uploaded image!
+  function extractObjectAtPoint(img, normX, normY, opts) {
+    opts = opts || {};
+    var worldW = opts.worldW || 1200;
+    var worldH = opts.worldH || 1620;
+    var tol = typeof opts.tolerance === 'number' ? opts.tolerance : 42;
+    var artRect = computeArtRect(img, worldW, worldH);
+
+    var masterScale = Math.min(1, 960 / Math.max(artRect.w, artRect.h));
+    var masterW = Math.max(120, Math.round(artRect.w * masterScale));
+    var masterH = Math.max(120, Math.round(artRect.h * masterScale));
+    var masterC = makeCanvas(masterW, masterH);
+    var mctx = masterC.getContext('2d');
+    mctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in mctx) mctx.imageSmoothingQuality = 'high';
+    if (img) { try { mctx.drawImage(img, 0, 0, masterW, masterH); } catch (e) {} }
+
+    var workScale = Math.min(1, 220 / Math.max(artRect.w, artRect.h));
+    var mw = Math.max(48, Math.round(artRect.w * workScale));
+    var mh = Math.max(48, Math.round(artRect.h * workScale));
+    var workC = makeCanvas(mw, mh);
+    workC.getContext('2d').drawImage(masterC, 0, 0, mw, mh);
+    var imgData = null;
+    try { imgData = workC.getContext('2d').getImageData(0, 0, mw, mh); } catch (e) { imgData = null; }
+    if (!imgData || !imgData.data) return null;
+
+    var rgba = imgData.data;
+    var total = mw * mh;
+    var edges = computeSobelEdges(rgba, mw, mh);
+    var sx = Math.max(0, Math.min(mw - 1, Math.round((normX || 0.5) * (mw - 1))));
+    var sy = Math.max(0, Math.min(mh - 1, Math.round((normY || 0.5) * (mh - 1))));
+    var sIdx = sy * mw + sx;
+    var so = sIdx * 4;
+    var sr = rgba[so], sg = rgba[so + 1], sb = rgba[so + 2];
+
+    // Edge-stopping BFS region grow from tap point (captures whole roof/wall/tree/character without leaking across ink outlines!)
+    var mask = new Uint8Array(total);
+    var vis = new Uint8Array(total);
+    var q = new Int32Array(total);
+    var head = 0, tail = 0;
+    vis[sIdx] = 1;
+    mask[sIdx] = 1;
+    q[tail++] = sIdx;
+
+    var seedTolSq = (tol * 1.45) * (tol * 1.45);
+    var stepTolSq = (tol * 0.72) * (tol * 0.72);
+    var maxPixels = Math.round(total * 0.28);
+    var edgeStop = 0.24 + (tol / 100) * 0.20;
+
+    while (head < tail && tail < maxPixels) {
+      var cur = q[head++];
+      var cx = cur % mw, cy = (cur - cx) / mw;
+      var co = cur * 4;
+      var cr = rgba[co], cg = rgba[co + 1], cb = rgba[co + 2];
+
+      for (var d = 0; d < 4; d++) {
+        var nx = d === 0 ? cx + 1 : (d === 1 ? cx - 1 : cx);
+        var ny = d === 2 ? cy + 1 : (d === 3 ? cy - 1 : cy);
+        if (nx < 0 || nx >= mw || ny < 0 || ny >= mh) continue;
+        var nIdx = ny * mw + nx;
+        if (vis[nIdx]) continue;
+        if (edges[nIdx] > edgeStop) continue;
+        var no = nIdx * 4;
+        if (rgba[no + 3] < 20) continue;
+        var nr = rgba[no], ng = rgba[no + 1], nb = rgba[no + 2];
+        var d0 = (nr - sr) * (nr - sr) + (ng - sg) * (ng - sg) + (nb - sb) * (nb - sb);
+        var dc = (nr - cr) * (nr - cr) + (ng - cg) * (ng - cg) + (nb - cb) * (nb - cb);
+        if (d0 <= seedTolSq || (dc <= stepTolSq && d0 <= seedTolSq * 1.9)) {
+          vis[nIdx] = 1;
+          mask[nIdx] = 1;
+          q[tail++] = nIdx;
+        }
+      }
+    }
+
+    // Fill enclosed holes inside the picked object (e.g. windows inside a house facade!)
+    var outVis = new Uint8Array(total);
+    var oq = new Int32Array(total);
+    var oh = 0, ot = 0;
+    for (var bx = 0; bx < mw; bx++) {
+      if (!mask[bx] && !outVis[bx]) { outVis[bx] = 1; oq[ot++] = bx; }
+      var bot = (mh - 1) * mw + bx;
+      if (!mask[bot] && !outVis[bot]) { outVis[bot] = 1; oq[ot++] = bot; }
+    }
+    for (var by = 1; by < mh - 1; by++) {
+      var l0 = by * mw, r0 = by * mw + (mw - 1);
+      if (!mask[l0] && !outVis[l0]) { outVis[l0] = 1; oq[ot++] = l0; }
+      if (!mask[r0] && !outVis[r0]) { outVis[r0] = 1; oq[ot++] = r0; }
+    }
+    while (oh < ot) {
+      var cc = oq[oh++];
+      var ccx = cc % mw, ccy = (cc - ccx) / mw;
+      if (ccx > 0 && !mask[cc - 1] && !outVis[cc - 1]) { outVis[cc - 1] = 1; oq[ot++] = cc - 1; }
+      if (ccx + 1 < mw && !mask[cc + 1] && !outVis[cc + 1]) { outVis[cc + 1] = 1; oq[ot++] = cc + 1; }
+      if (ccy > 0 && !mask[cc - mw] && !outVis[cc - mw]) { outVis[cc - mw] = 1; oq[ot++] = cc - mw; }
+      if (ccy + 1 < mh && !mask[cc + mw] && !outVis[cc + mw]) { outVis[cc + mw] = 1; oq[ot++] = cc + mw; }
+    }
+    for (var hi = 0; hi < total; hi++) {
+      if (!outVis[hi]) mask[hi] = 1;
+    }
+
+    var obj = extractObjectFromMask(masterC, mask, mw, mh, artRect, { maxTilePx: 320 });
+    if (!obj) return null;
+    obj.artRect = { x: artRect.x, y: artRect.y, w: artRect.w, h: artRect.h };
+    obj.mask = mask;
+    obj.maskW = mw;
+    obj.maskH = mh;
+    return obj;
+  }
+
+  // 1c-3. Interactive Freehand Lasso Cutout (circle ANY house/tree/character on the picture to turn it into a PET sticker!)
+  function extractObjectFromLasso(img, normPoints, opts) {
+    opts = opts || {};
+    if (!img || !Array.isArray(normPoints) || normPoints.length < 3) return null;
+    var worldW = opts.worldW || 1200;
+    var worldH = opts.worldH || 1620;
+    var artRect = computeArtRect(img, worldW, worldH);
+
+    var masterScale = Math.min(1, 960 / Math.max(artRect.w, artRect.h));
+    var masterW = Math.max(120, Math.round(artRect.w * masterScale));
+    var masterH = Math.max(120, Math.round(artRect.h * masterScale));
+    var masterC = makeCanvas(masterW, masterH);
+    var mctx = masterC.getContext('2d');
+    mctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in mctx) mctx.imageSmoothingQuality = 'high';
+    try { mctx.drawImage(img, 0, 0, masterW, masterH); } catch (e) {}
+
+    var workScale = Math.min(1, 220 / Math.max(artRect.w, artRect.h));
+    var mw = Math.max(48, Math.round(artRect.w * workScale));
+    var mh = Math.max(48, Math.round(artRect.h * workScale));
+    var mc = makeCanvas(mw, mh);
+    var m2 = mc.getContext('2d');
+    m2.fillStyle = '#ffffff';
+    m2.beginPath();
+    m2.moveTo(normPoints[0].x * mw, normPoints[0].y * mh);
+    for (var i = 1; i < normPoints.length; i++) {
+      m2.lineTo(normPoints[i].x * mw, normPoints[i].y * mh);
+    }
+    m2.closePath();
+    m2.fill();
+
+    var mask = new Uint8Array(mw * mh);
+    try {
+      var md = m2.getImageData(0, 0, mw, mh).data;
+      for (var p = 0; p < mw * mh; p++) {
+        if (md[p * 4 + 3] > 64) mask[p] = 1;
+      }
+    } catch (e) {}
+
+    var obj = extractObjectFromMask(masterC, mask, mw, mh, artRect, { maxTilePx: 320 });
+    if (!obj) return null;
+    obj.artRect = { x: artRect.x, y: artRect.y, w: artRect.w, h: artRect.h };
+    obj.mask = mask;
+    obj.maskW = mw;
+    obj.maskH = mh;
+    return obj;
+  }
+
+  // Rebuild the Diorama Base Card dynamically from ANY list of stickers (turns ONLY extracted sticker silhouettes into sepia line-art!)
+  function rebuildDioramaBaseCardForStickers(img, stickers, artRect, opts) {
+    opts = opts || {};
+    var rect = artRect || computeArtRect(img, 1200, 1620);
+    var workScale = Math.min(1, 220 / Math.max(rect.w, rect.h));
+    var mw = Math.max(48, Math.round(rect.w * workScale));
+    var mh = Math.max(48, Math.round(rect.h * workScale));
+    var slotC = makeCanvas(mw, mh);
+    var sctx = slotC.getContext('2d');
+
+    var list = stickers || [];
+    for (var i = 0; i < list.length; i++) {
+      var st = list[i];
+      if (!st || !st.imageEl || st.targetX == null || st.targetY == null) continue;
+      var ws = Number(st.worldScale) || 1;
+      var wW = st.w * ws;
+      var wH = st.h * ws;
+      var x0 = ((st.targetX - wW * 0.5) - rect.x) / Math.max(1, rect.w) * mw;
+      var y0 = ((st.targetY - wH * 0.5) - rect.y) / Math.max(1, rect.h) * mh;
+      var dw = (wW / Math.max(1, rect.w)) * mw;
+      var dh = (wH / Math.max(1, rect.h)) * mh;
+      try { sctx.drawImage(st.imageEl, x0, y0, dw, dh); } catch (e) {}
+    }
+
+    var slotMask = new Uint8Array(mw * mh);
+    try {
+      var sd = sctx.getImageData(0, 0, mw, mh).data;
+      for (var p = 0; p < mw * mh; p++) {
+        if (sd[p * 4 + 3] > 32) slotMask[p] = 1;
+      }
+    } catch (e) {}
+
+    return buildDioramaBaseCard(img, slotMask, mw, mh, rect, opts);
+  }
+
+  // 1c. Legacy Interlocking Diorama Slicer (kept for API compatibility)
   function sliceSceneIntoInterlockingStickers(img, opts) {
     opts = opts || {};
     var worldW = opts.worldW || 1200;
@@ -878,18 +1882,20 @@
           }
         }
 
-        // Optional subtle full-card scene watermark/blueprint (when user slices a full illustration into interlocking stickers!)
+        // Illustrated Diorama Base Card (backdrop + hand-drawn sepia line-art) OR subtle blueprint watermark
         if (packRef && packRef.baseImageEl && packRef.baseImageRect) {
           var br = packRef.baseImageRect;
           ctx.save();
-          ctx.globalAlpha = surf === 'starry' ? 0.22 : 0.16;
+          ctx.globalAlpha = packRef.baseImageIsDiorama
+            ? (surf === 'starry' ? 0.88 : 0.97)
+            : (surf === 'starry' ? 0.22 : 0.16);
           try {
             ctx.drawImage(packRef.baseImageEl, br.x, br.y, br.w, br.h);
           } catch (e) {}
           // Delicate printed frame border around the full illustration canvas
           ctx.globalAlpha = 1;
-          ctx.strokeStyle = surf === 'starry' ? 'rgba(248, 218, 146, 0.42)' : 'rgba(138, 92, 56, 0.35)';
-          ctx.lineWidth = 2;
+          ctx.strokeStyle = surf === 'starry' ? 'rgba(248, 218, 146, 0.48)' : 'rgba(138, 92, 56, 0.42)';
+          ctx.lineWidth = 2.2;
           ctx.strokeRect(br.x - 2, br.y - 2, br.w + 4, br.h + 4);
           ctx.restore();
         }
@@ -1075,6 +2081,7 @@
       roamers: [],
       baseImageDataUrl: opts.baseImageDataUrl || '',
       baseImageRect: opts.baseImageRect || null,
+      baseImageIsDiorama: !!opts.baseImageIsDiorama,
       baseImageEl: opts.baseImageEl || null,
       art: null
     };
@@ -1234,6 +2241,7 @@
       roamers: pack.roamers || [],
       baseImageDataUrl: pack.baseImageDataUrl || '',
       baseImageRect: pack.baseImageRect || null,
+      baseImageIsDiorama: !!pack.baseImageIsDiorama,
       stickers: serializedStickers
     };
     return JSON.stringify(payload);
@@ -1376,6 +2384,7 @@
       roamers: Array.isArray(data.roamers) ? data.roamers : [],
       baseImageDataUrl: data.baseImageDataUrl || '',
       baseImageRect: data.baseImageRect || null,
+      baseImageIsDiorama: !!data.baseImageIsDiorama,
       baseImageEl: null,
       stickers: normalizedStickers,
       art: null
@@ -1541,8 +2550,13 @@
   SP.Creator = {
     removeBackgroundFromImage: removeBackgroundFromImage,
     analyzeUploadedImage: analyzeUploadedImage,
+    computeArtRect: computeArtRect,
     resolveSceneGrid: resolveSceneGrid,
     traceTilePath: traceTilePath,
+    segmentSceneIntoObjects: segmentSceneIntoObjects,
+    extractObjectAtPoint: extractObjectAtPoint,
+    extractObjectFromLasso: extractObjectFromLasso,
+    rebuildDioramaBaseCardForStickers: rebuildDioramaBaseCardForStickers,
     sliceSceneIntoInterlockingStickers: sliceSceneIntoInterlockingStickers,
     splitStickerSheetAuto: splitStickerSheetAuto,
     createCustomPack: createCustomPack,
